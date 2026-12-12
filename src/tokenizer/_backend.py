@@ -50,8 +50,10 @@ def to_host(obj):
 
 def to_numpy(arr):
     """CuPy array -> NumPy; NumPy passes through."""
-    if hasattr(arr, "get") and not isinstance(arr, np.ndarray):
-        return arr.get()
+    if isinstance(arr, (pd.Series, pd.DataFrame, pd.Index)):
+        return arr.to_numpy()
+    if GPU and isinstance(arr, xp.ndarray):
+        return xp.asnumpy(arr)
     return np.asarray(arr)
 
 
