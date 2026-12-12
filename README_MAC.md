@@ -68,6 +68,14 @@ Then set `MODEL_DIR` in notebook 04 to `models/decoder-mac-3k` and re-run 04 and
   logits and labels position by position. The Mac training script shifts
   explicitly, and notebook 03 now includes a check for this. The NVIDIA path
   still has the bug.
+- **Fixed: `MONTH_12` and `CARD_0` shared token id 2179.** The vocabulary gave
+  each token id = block offset + raw value, and months start at 1, so the month
+  block overran into the card block. Ids are now assigned by rank within each
+  block, and building a vocabulary with a duplicate id raises an error
+  (`tests/test_vocab.py`). Only the 12 month ids change (each moves down by one).
+  Checkpoints trained before the fix, including NVIDIA's shipped one and
+  `models/decoder-mac-3k`, expect the old month ids: evaluate them from commit
+  `148aa2d` or earlier.
 - **XGBoost scores vary on CPU.** XGBoost draws different random numbers on CPU
   than on GPU, and the 100k evaluation sets hold only ~100 fraud cases each, so
   Average Precision moves a lot between seeds (0.05–0.11 on the test set across
