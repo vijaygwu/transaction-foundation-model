@@ -18,13 +18,13 @@ Hash-based categorical tokenizer (GPU-accelerated).
 
 Maps high-cardinality string columns (e.g. merchant names) to a fixed number
 of hash buckets via modulo.  Expects the caller to pre-hash the column to
-integers before calling tokenize() (e.g. cudf.Series.hash_values()).
+integers before calling tokenize() (e.g. xdf.Series.hash_values()).
 
 Data is never stored in the constructor.
 """
 
-import cudf
-import cupy as cp
+
+from ._backend import xdf
 
 from .base import BaseTokenizer
 
@@ -36,7 +36,7 @@ class CategoricalHashTokenizer(BaseTokenizer):
         self,
         vocab_limit: int = 2048,
         special_token: str = "MERCH",
-        stream: cp.cuda.Stream = None,
+        stream=None,
     ):
         super().__init__()
         self.vocab_limit = vocab_limit
@@ -48,8 +48,8 @@ class CategoricalHashTokenizer(BaseTokenizer):
         """Create ``{0: "MERCH_0", 1: "MERCH_1", ...}``."""
         if self.stream:
             with self.stream:
-                idx = cudf.Series(range(self.vocab_limit))
-                tokens = cudf.Series(
+                idx = xdf.Series(range(self.vocab_limit))
+                tokens = xdf.Series(
                     [self.special_token + "_"] * self.vocab_limit
                 ).str.cat(idx.astype(str), sep="")
                 self._idx_to_token = dict(
@@ -61,7 +61,7 @@ class CategoricalHashTokenizer(BaseTokenizer):
             }
         self._vocab_built = True
 
-    def tokenize(self, column_data) -> cudf.Series:
+    def tokenize(self, column_data) -> xdf.Series:
         """*column_data* must already be integer hash values."""
         token_bucket = column_data % self.vocab_limit
         return token_bucket.map(self._idx_to_token)

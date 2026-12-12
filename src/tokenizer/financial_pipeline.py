@@ -24,7 +24,8 @@ Optional extensions (disabled by default to keep a 12-token baseline):
     - include_time_delta=True     →  log-compressed inter-transaction time
 """
 
-import cudf
+
+from ._backend import hash_strings, xdf
 
 from .pipeline import TokenizerPipeline
 from .fixed_vocab import FixedVocabTokenizer
@@ -206,7 +207,7 @@ class FinancialTokenizerPipeline(TokenizerPipeline):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def preprocess(df: cudf.DataFrame) -> cudf.DataFrame:
+    def preprocess(df: xdf.DataFrame) -> xdf.DataFrame:
         """Normalize columns and derive intermediate fields expected by the
         pipeline steps.  Operates in-place on a cuDF DataFrame.
 
@@ -237,7 +238,7 @@ class FinancialTokenizerPipeline(TokenizerPipeline):
             .str.upper()
             .str.replace(r"[^A-Z0-9\s\-]", "", regex=True)
         )
-        df["merch_hash"] = merch_clean.hash_values()
+        df["merch_hash"] = hash_strings(merch_clean)
 
         mcc = df["mcc"].fillna(-1).astype(int)
         df["mcc_int"] = mcc
@@ -249,7 +250,7 @@ class FinancialTokenizerPipeline(TokenizerPipeline):
             + df["day"].astype(str).str.zfill(2) + " "
             + df["time"].fillna("00:00").astype(str)
         )
-        dt = cudf.to_datetime(date_str, format="%Y-%m-%d %H:%M")
+        dt = xdf.to_datetime(date_str, format="%Y-%m-%d %H:%M")
         df["hour"] = dt.dt.hour
         df["dow"] = dt.dt.dayofweek
         df["month"] = dt.dt.month

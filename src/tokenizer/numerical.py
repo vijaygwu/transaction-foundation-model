@@ -23,9 +23,8 @@ Data is passed only to build_vocab() (fit) and tokenize() (transform),
 never stored in the constructor.
 """
 
-import cudf
-import cupy as cp
-from cuml.preprocessing import KBinsDiscretizer
+
+from ._backend import KBinsDiscretizer, xdf
 
 from .base import BaseTokenizer
 
@@ -38,7 +37,7 @@ class NumericalTokenizerOptBin(BaseTokenizer):
         special_token: str = "AMT",
         num_bins: int = 10,
         strategy: str = "quantile",
-        stream: cp.cuda.Stream = None,
+        stream=None,
     ):
         super().__init__()
         self.special_token = special_token
@@ -56,7 +55,7 @@ class NumericalTokenizerOptBin(BaseTokenizer):
             i: f"{self.special_token}_{i}" for i in range(self.num_bins)
         }
         if column_data is not None:
-            if isinstance(column_data, cudf.Series):
+            if isinstance(column_data, xdf.Series):
                 column_data = column_data.to_frame()
             if self.stream:
                 with self.stream:
@@ -65,16 +64,19 @@ class NumericalTokenizerOptBin(BaseTokenizer):
                 self.builder.fit(column_data)
         self._vocab_built = True
 
-    def tokenize(self, column_data) -> cudf.Series:
-        if isinstance(column_data, cudf.Series):
-            column_data = cudf.DataFrame(column_data)
+    def tokenize(self, column_data) -> xdf.Series:
+        if isinstance(column_data, xdf.Series):
+            column_data = xdf.DataFrame(column_data)
         if self.stream:
             with self.stream:
                 bins = self.builder.transform(column_data)
         else:
             bins = self.builder.transform(column_data)
-        if isinstance(bins, cudf.DataFrame):
+        if isinstance(bins, xdf.DataFrame):
             bins = bins.iloc[:, 0]
+        elif not isinstance(bins, xdf.Series):
+            # scikit-learn returns a NumPy array of shape (n, 1).
+            bins = xdf.Series(bins.reshape(-1), index=column_data.index)
         return bins.astype("int32").map(self._idx_to_token)
 
     def __repr__(self) -> str:

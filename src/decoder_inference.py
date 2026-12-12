@@ -34,6 +34,29 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
+def default_device() -> torch.device:
+    """CUDA (NVIDIA) -> MPS (Apple Silicon) -> CPU."""
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
+def _synchronize(device: torch.device) -> None:
+    if device.type == "cuda":
+        torch.cuda.synchronize()
+    elif device.type == "mps":
+        torch.mps.synchronize()
+
+
+def _empty_cache(device: torch.device) -> None:
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
+    elif device.type == "mps":
+        torch.mps.empty_cache()
+
+
 class HuggingFaceDecoderInference:
     """
     Fast inference wrapper for any HuggingFace causal LM (GPT-2, Llama, etc.).
@@ -67,7 +90,7 @@ class HuggingFaceDecoderInference:
         if device:
             self.device = torch.device(device)
         else:
-            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            self.device = default_device()
 
         logger.info(f"Initializing HuggingFaceDecoderInference on {self.device}")
 
@@ -179,7 +202,9 @@ class HuggingFaceDecoderInference:
         n_samples = len(padded_ids)
         embed_dim = self.embedding_dim
 
-        input_tensor = torch.from_numpy(padded_ids).pin_memory()
+        input_tensor = torch.from_numpy(padded_ids)
+        if self.device.type == "cuda":
+            input_tensor = input_tensor.pin_memory()
 
         gpu_embeddings = torch.empty(
             (n_samples, embed_dim),
@@ -206,10 +231,10 @@ class HuggingFaceDecoderInference:
 
             gpu_embeddings[i:batch_end] = batch_embeddings.float()
 
-        torch.cuda.synchronize()
+        _synchronize(self.device)
         embeddings = gpu_embeddings.cpu().numpy()
 
         del gpu_embeddings
-        torch.cuda.empty_cache()
+        _empty_cache(self.device)
 
         return embeddings
