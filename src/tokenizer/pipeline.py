@@ -26,9 +26,9 @@ Sequence format: "<bos> txn1 <sep> txn2 <sep> ... txnN <eos>"
 
 from typing import Dict, List, Optional, Union
 
-import cudf
-import cupy as cp
 import numpy as np
+
+from ._backend import GPU, new_stream, synchronize, stream_ctx, to_host, xdf
 
 from .base import BaseTokenizer
 
@@ -64,7 +64,8 @@ class TokenizerPipeline:
         self.num_special_tokens = len(self.special_tokens)
         self.global_vocab_size = self.num_special_tokens
 
-        self.use_streams = use_streams
+        # CUDA streams only exist on the RAPIDS/GPU backend.
+        self.use_streams = use_streams and GPU
         self.is_fitted = False
 
         self._vocab: Optional[Dict[str, int]] = None
@@ -92,7 +93,7 @@ class TokenizerPipeline:
     # Fit
     # ------------------------------------------------------------------
 
-    def fit(self, df: cudf.DataFrame) -> "TokenizerPipeline":
+    def fit(self, df: xdf.DataFrame) -> "TokenizerPipeline":
         if self.use_streams and len(self.steps) >= self.stream_threshold:
             self._fit_parallel(df)
         else:
@@ -101,7 +102,7 @@ class TokenizerPipeline:
         self.is_fitted = True
         return self
 
-    def _fit_sequential(self, df: cudf.DataFrame) -> None:
+    def _fit_sequential(self, df: xdf.DataFrame) -> None:
         current_offset = self.num_special_tokens
         for tok_id in self.tokenizer_order:
             columns = self.column_specs[tok_id]
@@ -129,9 +130,9 @@ class TokenizerPipeline:
 
         self.global_vocab_size = current_offset
 
-    def _fit_parallel(self, df: cudf.DataFrame) -> None:
+    def _fit_parallel(self, df: xdf.DataFrame) -> None:
         streams = [
-            cp.cuda.Stream(non_blocking=True) for _ in self.tokenizer_order
+            new_stream() for _ in self.tokenizer_order
         ]
         for stream, tok_id in zip(streams, self.tokenizer_order):
             columns = self.column_specs[tok_id]
@@ -144,12 +145,12 @@ class TokenizerPipeline:
             original_stream = getattr(tokenizer, "stream", None)
             if hasattr(tokenizer, "stream"):
                 tokenizer.stream = stream
-            with stream:
+            with stream_ctx(stream):
                 tokenizer.build_vocab(col_data)
             if hasattr(tokenizer, "stream"):
                 tokenizer.stream = original_stream
 
-        cp.cuda.Stream.null.synchronize()
+        synchronize()
 
         current_offset = self.num_special_tokens
         for tok_id in self.tokenizer_order:
@@ -220,14 +221,14 @@ class TokenizerPipeline:
     # Transform  ->  DataFrame of token strings
     # ------------------------------------------------------------------
 
-    def transform(self, df: cudf.DataFrame) -> cudf.DataFrame:
+    def transform(self, df: xdf.DataFrame) -> xdf.DataFrame:
         if not self.is_fitted:
             raise ValueError("Must call fit() before transform()")
 
         local_results = {}
         if self.use_streams and len(self.steps) >= self.stream_threshold:
             streams = [
-                cp.cuda.Stream(non_blocking=True) for _ in self.tokenizer_order
+                new_stream() for _ in self.tokenizer_order
             ]
             for stream, tok_id in zip(streams, self.tokenizer_order):
                 columns = self.column_specs[tok_id]
@@ -236,11 +237,11 @@ class TokenizerPipeline:
                 if hasattr(tokenizer, "stream"):
                     original = tokenizer.stream
                     tokenizer.stream = stream
-                with stream:
+                with stream_ctx(stream):
                     local_results[tok_id] = tokenizer.tokenize(col_data)
                 if hasattr(tokenizer, "stream"):
                     tokenizer.stream = original
-            cp.cuda.Stream.null.synchronize()
+            synchronize()
         else:
             for tok_id in self.tokenizer_order:
                 columns = self.column_specs[tok_id]
@@ -249,16 +250,16 @@ class TokenizerPipeline:
 
         parts = []
         for key, val in local_results.items():
-            if isinstance(val, cudf.Series):
+            if isinstance(val, xdf.Series):
                 parts.append(val.to_frame(name=key))
-            elif isinstance(val, cudf.DataFrame):
+            elif isinstance(val, xdf.DataFrame):
                 parts.append(val)
             else:
-                parts.append(cudf.DataFrame({key: val}))
+                parts.append(xdf.DataFrame({key: val}))
 
-        return cudf.concat(parts, axis=1)
+        return xdf.concat(parts, axis=1)
 
-    def fit_transform(self, df: cudf.DataFrame) -> cudf.DataFrame:
+    def fit_transform(self, df: xdf.DataFrame) -> xdf.DataFrame:
         return self.fit(df).transform(df)
 
     # ------------------------------------------------------------------
@@ -267,7 +268,7 @@ class TokenizerPipeline:
 
     def encode(
         self,
-        token_df: cudf.DataFrame,
+        token_df: xdf.DataFrame,
         max_length: int = 4096,
         add_special: bool = True,
     ) -> np.ndarray:
@@ -293,7 +294,7 @@ class TokenizerPipeline:
         for col_name in token_df.columns:
             if col_offset >= max_length:
                 break
-            host_col = token_df[col_name].to_pandas()
+            host_col = to_host(token_df[col_name])
             ids = host_col.map(vocab).fillna(unk_id).astype(np.int64).values
             padded[:, col_offset] = ids
             col_offset += 1
@@ -309,8 +310,8 @@ class TokenizerPipeline:
 
     def to_corpus_lines(
         self,
-        token_df: cudf.DataFrame,
-        df_meta: cudf.DataFrame,
+        token_df: xdf.DataFrame,
+        df_meta: xdf.DataFrame,
         group_cols: List[str],
         chunk_size: int = 315,
     ) -> List[str]:
@@ -318,9 +319,9 @@ class TokenizerPipeline:
 
         Parameters
         ----------
-        token_df : cudf.DataFrame
+        token_df : xdf.DataFrame
             Output of transform() -- one column per token field.
-        df_meta : cudf.DataFrame
+        df_meta : xdf.DataFrame
             Original (preprocessed) DataFrame with *group_cols* for grouping.
         group_cols : list of str
             Columns to group transactions by (e.g. ["user", "card"]).
