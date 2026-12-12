@@ -68,11 +68,14 @@ def series_values(s):
 
 
 def hash_strings(s):
-    """32-bit MurmurHash3 (seed 0) of each string, as uint32.
+    """Per-string hash identical to ``cudf.Series.hash_values()``, as uint32.
 
-    On GPU this is ``cudf.Series.hash_values()`` (murmur3 by default). On CPU
-    the same hash is computed with ``mmh3`` over the UTF-8 bytes, hashing each
-    distinct value only once.
+    cuDF's default row hash is MurmurHash3_x86_32 (seed 0) folded into a row
+    seed of 0 with ``hash_combine(lhs, rhs) = lhs ^ (rhs + 0x9e3779b9 +
+    (lhs << 6) + (lhs >> 2))``; with lhs = 0 that is ``murmur3 + 0x9e3779b9``
+    (mod 2**32). On CPU we compute exactly that with ``mmh3``, hashing each
+    distinct value once. Matching matters: the pretrained checkpoint's MERCH
+    buckets were produced by cuDF.
     """
     if GPU:
         return s.hash_values()
@@ -80,7 +83,8 @@ def hash_strings(s):
 
     codes, uniques = pd.factorize(s, sort=False)
     hashed = np.fromiter(
-        (mmh3.hash(str(u), 0, signed=False) for u in uniques),
+        ((mmh3.hash(str(u), 0, signed=False) + 0x9E3779B9) & 0xFFFFFFFF
+         for u in uniques),
         dtype=np.uint32,
         count=len(uniques),
     )

@@ -31,5 +31,5 @@ NVIDIA path working unchanged when RAPIDS/CUDA are present.
 ## Known limits
 - Full pretraining (3,000 steps on 8×A100) is out of scope locally; notebook 03
   is a demo. Notebooks 04–05 use the LFS checkpoint.
-- Merchant-hash parity with cudf cannot be checked without a GPU; if it
-  differs, only MERCH tokens shift (other 11 fields are deterministic).
+- Merchant hashing reproduces cudf (murmur3 + 0x9e3779b9); checked against the
+  GPU example in notebook 02 (MERCH_667).
