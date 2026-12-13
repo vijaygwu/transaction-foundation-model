@@ -13,6 +13,13 @@ affiliated with NVIDIA.
 
 ![Architecture diagram](assets/architecture_diagram.png)
 
+**Contents:** [What's different](#whats-different-from-nvidias-original) ·
+[Quickstart on a Mac](#quickstart-on-a-mac) · [Results](#results) ·
+[Running on an NVIDIA GPU](#running-on-an-nvidia-gpu) · [Repo map](#repo-map) ·
+[Known issues](#known-issues) · [Model architecture](#model-architecture) ·
+[Software](#software) · [Credits and license](#credits-and-license) ·
+[Contributing](#contributing)
+
 ## What's different from NVIDIA's original
 
 | Change | Details |
@@ -88,11 +95,19 @@ fix.
 |---|---|---|---|
 | Validation loss | — (copies input) | 0.4837 | 0.4803 |
 | Next-token accuracy | 0.008 | 0.851 | 0.854 |
-| Fraud AP, embeddings only, notebook settings | 0.015 ± 0.002 | 0.034 ± 0.008 | 0.021 ± 0.001 |
-| Fraud AP, embeddings only, tuned | 0.016 ± 0.002 | 0.072 ± 0.005 | 0.029 ± 0.004 |
+| Fraud AP, embeddings only, notebook 05's XGBoost settings | 0.015 ± 0.002 | 0.034 ± 0.008 | 0.021 ± 0.001 |
+| Fraud AP, embeddings only, tuned XGBoost settings | 0.016 ± 0.002 | 0.072 ± 0.005 | 0.029 ± 0.004 |
 
-Fraud AP is test average precision for XGBoost on the embeddings alone, mean ±
-std over 10 seeds, on the 100k test sample (112 frauds).
+How to read the table:
+
+- **Next-token accuracy** is how often the model's top guess for the next token
+  is right, on held-out validation sequences.
+- **Fraud AP** is average precision: the area under the precision-recall curve,
+  from 0 to 1, higher is better. A model that guesses at random scores about
+  0.001 here, the share of test transactions that are fraud.
+- Both AP rows train XGBoost on the embeddings alone and score the 100k test
+  sample (112 frauds), mean ± std over 10 seeds. "Tuned" picks XGBoost settings
+  from a 12-configuration search on validation AP.
 
 **What holds up.** Training on the Mac works: the model predicts the next token
 85% of the time, against 0.8% for the shipped checkpoint. The Mac-trained
@@ -110,21 +125,36 @@ whether the embeddings add to the raw features:
 - [`full-split-evaluation.md`](docs/results/full-split-evaluation.md): scoring
   on every validation and test fraud doesn't fix it.
 
-The reasons: test AP is low and moves about ±0.03 with tree count and seed;
-the 100k evaluation samples keep about 4% of the frauds; much of the raw
-baseline's strength is memorized User and Merchant IDs; and even clearly
-informative hand-made history features don't reliably help.
+Why the benchmark can't measure it:
+
+- **Scores are unstable.** Test AP is low and moves about ±0.03 with tree count
+  and seed, as much as the differences being measured.
+- **Few frauds are scored.** The 100k evaluation samples keep about 4% of the
+  frauds in the full validation and test splits.
+- **The baseline memorizes IDs.** Removing the User, Card, Year and Merchant
+  Name columns halves the raw features' AP.
+- **Good features don't reliably help.** Hand-made history features that
+  clearly separate fraud in training often lower the test score.
 
 ### Reproducing the evaluations
 
-Run notebooks 01, 02 and 04 first, and train the two Mac models. Checkpoints
-trained before the token id fix (NVIDIA's shipped one and run 1) need
-`--old-vocab`.
+Before you start:
+
+- Run notebooks 01, 02 and 04.
+- Train both Mac models, about 7 hours each. Run 1 was trained at commit
+  `148aa2d`, before the token id fix, into `models/decoder-mac-3k`. Run 2 was
+  trained after it, into `models/decoder-mac-3k-fixed`.
+- Checkpoints trained before the fix (NVIDIA's shipped one and run 1) need
+  `--old-vocab`.
+
+Once the models exist, the steps below take about 4 hours on an M5 Pro, most of
+it the two history-embedding extractions.
 
 ```bash
 PY=.venv/bin/python
 
 # 1. Ten-seed evaluation of single-transaction embeddings
+#    extract: ~4 min per model; evaluate: ~35 min
 $PY scripts/eval_embedding_robustness.py extract --model models/decoder-foundation-model --out data/embeddings_shipped --old-vocab
 $PY scripts/eval_embedding_robustness.py extract --model models/decoder-mac-3k --out data/embeddings_run1 --old-vocab
 $PY scripts/eval_embedding_robustness.py extract --model models/decoder-mac-3k-fixed --out data/embeddings_run2
@@ -133,16 +163,22 @@ $PY scripts/eval_embedding_robustness.py evaluate \
   --out docs/results/embedding-robustness.json
 
 # 2. Embeddings with card history
+#    timeline: a few minutes; embed: ~80 min per model; eval_history: ~20 min
 $PY scripts/extract_history_embeddings.py timeline
 $PY scripts/extract_history_embeddings.py embed --model models/decoder-mac-3k --out data/embeddings_hist_run1 --old-vocab
 $PY scripts/extract_history_embeddings.py embed --model models/decoder-mac-3k-fixed --out data/embeddings_hist_run2
 $PY scripts/eval_history.py --embed run1=data/embeddings_hist_run1 run2=data/embeddings_hist_run2 \
   --out docs/results/history-embeddings.json
 
-# 3. Every validation and test fraud
+# 3. Every validation and test fraud (needs step 2's timeline): a few minutes
 $PY scripts/eval_full.py sample
 $PY scripts/eval_full.py evaluate --cells raw raw_hist --out docs/results/full-split-evaluation.json
 ```
+
+Step 3 stops at the raw and raw + history comparison on purpose. The plan
+required history features to beat raw features before any embedding was scored
+on the new rows, and they didn't, so the embedding steps
+(`eval_full.py embed-single` and `embed-hist`) were never run.
 
 Each script's docstring lists its other options. The plans behind each
 evaluation are in [`docs/plans/`](docs/plans/).
@@ -255,7 +291,8 @@ license terms before use.
 - **Original code:** NVIDIA's
   [transaction-foundation-model](https://github.com/NVIDIA-AI-Blueprints/transaction-foundation-model)
   developer example, licensed under Apache 2.0. The changes made here are listed
-  under [What's different](#whats-different-from-nvidias-original).
+  under [What's different](#whats-different-from-nvidias-original). Each
+  NVIDIA file that was changed carries a notice saying so in its license header.
 - **License:** [Apache License, Version 2.0](LICENSE), unless otherwise noted.
 - **Data:** the synthetic credit card transactions from IBM's
   [TabFormer](https://github.com/IBM/TabFormer) project, downloaded by notebook
@@ -266,5 +303,4 @@ license terms before use.
 Issues and pull requests are welcome. Bugs in NVIDIA's original code are best
 reported to
 [NVIDIA's repo](https://github.com/NVIDIA-AI-Blueprints/transaction-foundation-model)
-as well. For security problems in this repo, open an issue here, not on NVIDIA's
-security portal.
+as well. For security problems, see [`SECURITY.md`](SECURITY.md).
