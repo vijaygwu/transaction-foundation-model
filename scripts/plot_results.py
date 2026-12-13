@@ -1,8 +1,9 @@
-"""Draw the README figures, each in a light and a dark version.
+"""Draw the README results chart in a light and a dark version.
 
   .venv/bin/python scripts/plot_results.py
 
-Writes assets/results-{light,dark}.png and assets/pipeline-{light,dark}.png.
+Writes assets/results-{light,dark}.png. The pipeline diagram is drawn by
+scripts/draw_pipeline.py.
 
 Fraud average precision comes from docs/results/embedding-robustness.json (10
 XGBoost seeds per model). Next-token accuracy is from the Mac training logs and
@@ -15,7 +16,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = [("shipped", "Shipped\n(NVIDIA)"), ("run1", "Mac run 1"), ("run2", "Mac run 2")]
@@ -78,48 +78,6 @@ def results(name, t):
     save(fig, f"results-{name}.png", t)
 
 
-STEPS = [  # title, what runs on the Mac, where, what NVIDIA's original uses
-    ("Transactions", "TabFormer data,\nsplit by date", "notebook 01", "same data"),
-    ("Tokenizer", "pandas + NumPy", "notebook 02", "RAPIDS (cuDF, CuPy)"),
-    ("Pretraining", "PyTorch on the Mac\nGPU (MPS), ~7 hours", "train_decoder_model_mac.py", "NeMo AutoModel"),
-    ("Decoder model", "~29M parameters", "models/", "same architecture"),
-    ("Embeddings", "512 numbers per\ntransaction", "notebook 04", "same, on CUDA"),
-    ("Fraud detection", "XGBoost on CPU", "notebook 05", "XGBoost on CUDA"),
-]
-
-
-def pipeline(name, t):
-    w, gap, h = 2.2, 0.42, 1.45
-    total = len(STEPS) * w + (len(STEPS) - 1) * gap
-    fig, ax = plt.subplots(figsize=(total * 0.78, 3.1), dpi=200)
-    ax.set_xlim(-0.1, total + 0.1)
-    ax.set_ylim(-1.45, h + 0.1)
-    ax.axis("off")
-    arrow = dict(arrowstyle="-|>", mutation_scale=13, linewidth=1.4, color=t["ink2"])
-    xs = [i * (w + gap) for i in range(len(STEPS))]
-    for i, (x, (title, what, where, nvidia)) in enumerate(zip(xs, STEPS)):
-        ax.add_patch(FancyBboxPatch((x, 0), w, h, boxstyle="round,pad=0,rounding_size=0.1",
-                                    facecolor=t["box"], edgecolor=t["edge"], linewidth=1))
-        ax.text(x + w / 2, h - 0.25, title, ha="center", va="center", fontsize=11,
-                fontweight="bold", color=t["ink"])
-        ax.text(x + w / 2, h / 2 - 0.02, what, ha="center", va="center", fontsize=9, color=t["ink"])
-        ax.text(x + w / 2, 0.2, where, ha="center", va="center", fontsize=6.6,
-                color=t["ink2"], family="monospace")
-        ax.text(x + w / 2, -1.1, f"NVIDIA original:\n{nvidia}", ha="center", va="center",
-                fontsize=8, color=t["ink2"])
-        if i:
-            ax.add_patch(FancyArrowPatch((xs[i - 1] + w + 0.04, h / 2), (x - 0.04, h / 2), **arrow))
-    # tokenized transactions also go straight to embedding extraction
-    x1, x4, low = xs[1] + w / 2, xs[4] + w / 2, -0.45
-    ax.plot([x1, x1, x4], [-0.04, low, low], color=t["ink2"], linewidth=1.4, solid_capstyle="round")
-    ax.add_patch(FancyArrowPatch((x4, low), (x4, -0.04), shrinkA=0, shrinkB=0, **arrow))
-    ax.text((x1 + x4) / 2, low, "tokenized transactions to embed", ha="center",
-            va="center", fontsize=8.5, color=t["ink2"],
-            bbox=dict(facecolor=t["surface"], edgecolor="none", pad=2))
-    fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.01)
-    save(fig, f"pipeline-{name}.png", t)
-
-
 def save(fig, filename, t):
     out = ROOT / "assets" / filename
     fig.savefig(out, facecolor=t["surface"])
@@ -130,4 +88,3 @@ def save(fig, filename, t):
 if __name__ == "__main__":
     for name, theme in THEMES.items():
         results(name, theme)
-        pipeline(name, theme)
