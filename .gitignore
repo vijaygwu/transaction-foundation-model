@@ -13,3 +13,4 @@ logs/
 models/decoder-mac-3k/
 models/decoder-mac-3k-fixed/
 data/history_cache/
+__pycache__/
