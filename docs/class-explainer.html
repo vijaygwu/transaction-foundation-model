@@ -397,8 +397,8 @@ compute ≈ 6 × params × tokens
 
 <section class="band steel" id="fraud">
   <div class="wrap">
-    <h2>Fixing the objective made a better language model. Whether it made better fraud features, one run can't tell you</h2>
-    <p>Notebook 05 trains <strong>XGBoost</strong> three ways and scores each on the held-out test months, with embeddings from three models: NVIDIA's shipped (copying) model and two Mac runs with the same config and seed, the second with the vocabulary fix. Raw features don't use the model, so they score the same every time.</p>
+    <h2>Averaged over 10 seeds, the embeddings make fraud detection worse, not better</h2>
+    <p>Notebook 05 trains <strong>XGBoost</strong> three ways and scores each on the held-out test months, with embeddings from three models: NVIDIA's shipped (copying) model and two Mac runs with the same config and seed, the second with the vocabulary fix. Raw features don't use the model, so they score the same every time. Each bar is the mean over 10 XGBoost seeds: a single seed, as the notebook uses, can mislead badly.</p>
     <div class="two">
       <div>
         <h3>Average precision (the number that matters at 0.12% fraud)</h3>
@@ -406,14 +406,14 @@ compute ≈ 6 × params × tokens
         <div class="bars" id="ap"></div>
         <h3>ROC AUC (looks great for everyone)</h3>
         <div class="bars" id="auc"></div>
-        <p class="mute small" style="margin-top:12px">Grey: NVIDIA's shipped model (bug 1 below). Red and black: two Mac runs trained with the shift. Both are equally good language models (validation loss 0.484 vs 0.480, next-token accuracy 85.1% vs 85.4%), yet run 1's embeddings lifted AP to 0.139 and run 2's dragged it down to 0.042. The test sample holds only 112 frauds, and with notebook 05's fixed hyperparameters the combined model stops after 1–2 trees, so these AP numbers swing far more between retrains than any real effect. NVIDIA's own GPU baseline AP was 0.142.</p>
+        <p class="mute small" style="margin-top:12px">Grey: NVIDIA's shipped model (bug 1 below). Red and black: two Mac runs trained with the shift. Notebook 05's single seed made run 1 look like a win (combined AP 0.139 against raw 0.059), but that baseline seed was unlucky: over 10 seeds raw features average 0.114, and adding any model's embeddings lowers AP. A paired bootstrap puts combined − raw below zero for all three models. Correct pretraining does make the embeddings more informative on their own (run 1, tuned: 0.072 vs the shipped model's 0.016), just not more than the raw columns. Test sample: 112 frauds.</p>
       </div>
       <div>
         <h3>XGBoost in one paragraph</h3>
         <p>Gradient-boosted decision trees: start with a constant guess, fit a small tree to the mistakes, add it, fit another tree to the remaining mistakes, and so on for hundreds of rounds. Strong on tables, handles mixed features, and needs no scaling. It is the industry default for fraud, so it is the right baseline to beat.</p>
         <h3>Why two metrics give such different pictures</h3>
         <p><strong>ROC AUC</strong> = probability that a random fraud is ranked above a random legitimate transaction. With about 820 legitimate rows per fraud, a model can rank 99% of legitimate rows below a typical fraud and still bury it among thousands of false alarms.</p>
-        <p><strong>Average precision</strong> averages "of what I flag, how much is really fraud?" across all thresholds. It is what an investigations team feels. A random guess scores AUC 0.5 but AP only 0.0012, so 0.059 for raw features is about 50× better than chance, though still far from perfect.</p>
+        <p><strong>Average precision</strong> averages "of what I flag, how much is really fraud?" across all thresholds. It is what an investigations team feels. A random guess scores AUC 0.5 but AP only 0.0012, so raw features' 0.114 (10-seed mean) is about 95× better than chance, though still far from perfect.</p>
         <p class="note small">Worked example, made-up numbers: 1,000,000 transactions, 1,200 fraud. Flag the top 5,000. If 600 of them are fraud, precision is 12% and recall is 50%: an analyst wades through 7 false alarms for each catch, even though AUC might read 0.98.</p>
       </div>
     </div>
@@ -433,7 +433,7 @@ compute ≈ 6 × params × tokens
           <li>actual next-token loss about <strong>24</strong>, far worse than uniform guessing (8.74), because it is confidently wrong;</li>
           <li>our finished Mac model, trained with the shift: loss <strong>0.52</strong>, top guess right <strong>85%</strong> of the time.</li>
         </ul>
-        <p>Its embeddings still helped XGBoost, because they still describe the current transaction, so nobody noticed. Retrained with the shift, next-token accuracy went from 0.8% to 85%. The fraud scores moved too, but in both directions across two retrains (embeddings-only AP 0.042 in one run, 0.011 in the other), so the downstream metric could not even detect the fix reliably. <strong>Lesson: a downstream metric can look fine while the pretraining task is broken. Test the pretraining task directly.</strong></p>
+        <p>On notebook 05's single seed its embeddings seemed to help XGBoost, because they still describe the current transaction, so nobody noticed. Retrained with the shift, next-token accuracy went from 0.8% to 85%, and embeddings-only AP roughly doubled to quadrupled. But the combined score, the one people look at, never showed a gain that survived 10 seeds. <strong>Lesson: a downstream metric can look fine while the pretraining task is broken. Test the pretraining task directly.</strong></p>
       </div>
       <div class="demo">
         <h3>See the difference</h3>
@@ -629,7 +629,7 @@ $('ltab').innerHTML=L.map(r=>{const bb=Math.max(r[4],r[5]);return `<tr><td>${esc
 const ex=[["<sep>","AMT_2",[["AMT_1",.409],["AMT_3",.368],["AMT_2",.118]]],["AMT_2","MERCH_2",[["MERCH_497",.059],["MERCH_147",.047],["MERCH_770",.042]]],["MERCH_2","CAT_RETAIL",[["CAT_RETAIL",.687],["CAT_MISC_STORES",.15],["CAT_BUSINESS",.129]]],["CAT_RETAIL","MCC_5300",[["MCC_5300",.566],["MCC_5310",.181],["MCC_5411",.176]]],["MCC_5300","HOUR_06",[["HOUR_06",.533],["HOUR_13",.096],["HOUR_07",.066]]],["HOUR_06","DOW_1",[["DOW_0",.464],["DOW_6",.269],["DOW_1",.162]]],["DOW_1","MONTH_07",[["MONTH_07",.977],["MONTH_08",.022],["MONTH_06",0]]],["MONTH_07","CARD_0",[["CARD_0",1],["MONTH_01",0],["CARD_2",0]]],["CARD_0","CHIP_CHIP",[["CHIP_CHIP",.943],["CHIP_SWIPE",.055],["CHIP_ONLINE",.001]]],["CHIP_CHIP","ZIP3_809",[["ZIP3_801",.044],["ZIP3_802",.027],["ZIP3_891",.027]]],["ZIP3_809","STATE_NJ",[["STATE_CO",.98],["STATE_NJ",.009],["STATE_NV",.002]]],["STATE_NJ","CUST_0",[["CUST_0",.338],["CARD_0",.005],["STATE_IL",.003]]],["CUST_0","<sep>",[["<sep>",1],["<eos>",0],["DOW_3",0]]]];
 $('pred').innerHTML=`<div class="r head"><span>Just read</span><span>Actually next</span><span>Model's top 3</span></div>`+ex.map(e=>`<div class="r"><code>${esc(e[0])}</code><code>${esc(e[1])}</code><span class="g">${e[2].map(g=>`<span class="${g[0]===e[1]?'hit':''}">${esc(g[0])} ${g[1]>=.995?'1.00':g[1]<.001?'<.001':g[1].toFixed(3)}</span>`).join('')}</span></div>`).join('');
 
-const res=[["Raw features",[.985,.059],[.985,.059],[.985,.059]],["Embeddings only",[.888,.016],[.953,.042],[.917,.011]],["Raw + embeddings",[.991,.124],[.992,.139],[.984,.042]]];
+const res=[["Raw features",[.987,.114],[.987,.114],[.987,.114]],["Embeddings only",[.882,.015],[.952,.034],[.939,.021]],["Raw + embeddings",[.989,.078],[.986,.060],[.982,.046]]];
 const one=(v,max,cls,fmt)=>{const w=Math.max(2,v/max*100);return `<div class="track" style="height:24px"><div class="fill${cls}${w<18?' lo':''}" style="width:${w}%">${fmt(v)}</div></div>`};
 const bars=(id,k,max,fmt)=>{$(id).innerHTML=res.map(r=>`<div class="bar"><span>${esc(r[0])}</span><div style="display:grid;gap:4px">${one(r[1][k],max,' gr',fmt)}${one(r[2][k],max,' hot',fmt)}${one(r[3][k],max,'',fmt)}</div></div>`).join('')};
 bars('ap',1,.15,v=>v.toFixed(3));
@@ -662,7 +662,7 @@ const qs=[
   "Why not use GPT's text tokenizer on these rows? What would it do with \"$134.09\" or a merchant id like -7276120921?",
   "Merchant hashing puts about 50 merchants per bucket. What does a collision cost, and how would you choose the number of buckets?",
   "Category is predicted at 96% only because it comes after merchant. What happens if you put category first? Is field order a hyperparameter?",
-  "Two Mac runs with the same seed and nearly identical validation loss gave combined AP 0.139 and 0.042. Design an experiment that would tell you whether the embeddings really help: how many runs, which numbers would you report, and what would convince you?",
+  "Two Mac runs with the same seed and nearly identical validation loss gave combined AP 0.139 and 0.042 on one XGBoost seed; over 10 seeds both fall below raw features alone. Notebook 04 embeds each transaction without its history. Design the experiment you would run next to give the embeddings a fair chance, and say what result would convince you.",
   "The copying model had good-looking downstream results. What other ML pipelines could hide a broken objective behind a working metric?",
   "Should a bank's model be allowed to memorise individual customers? What are the privacy risks of releasing its weights?",
   "This model predicts transactions. Could it also generate synthetic ones? What would you need to check before using them?"

@@ -74,13 +74,13 @@ vocabulary fix below. Fraud metrics are XGBoost on the 100k test set (112 frauds
 | Raw + embeddings, AUC / AP | 0.991 / 0.124 | 0.992 / 0.139 | 0.984 / 0.042 |
 | Raw features alone, AUC / AP | 0.985 / 0.059 | 0.985 / 0.059 | 0.985 / 0.059 |
 
-The two runs are equally good language models, but their fraud scores differ a
-lot, and run 2's embeddings *hurt* XGBoost. The fix touched only December
-rows, so most of that spread is probably evaluation noise: AP rests on 112
-positives, and with notebook 05's fixed hyperparameters the combined model
-early-stops after 1–2 trees.
-Treat any single run's "embeddings beat raw features" result as unconfirmed;
-deciding it needs several pretraining seeds and per-model XGBoost tuning.
+These are single-seed numbers from notebook 05, and they mislead. Over 10
+XGBoost seeds (`docs/results/embedding-robustness.md`), raw features alone
+average AP **0.114**, and adding embeddings *lowers* AP for all three models.
+Every paired bootstrap CI for combined − raw is below zero. Correct pretraining
+does help the embeddings on their own: run 1's tuned embeddings-only AP is 0.072,
+against 0.016 for the shipped model. Notebook 04 embeds each transaction alone,
+without its history, which may be why the embeddings add nothing.
 
 ## Known differences and issues
 
