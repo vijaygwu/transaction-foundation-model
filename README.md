@@ -112,7 +112,9 @@ fix.
 | Fraud AP, embeddings only, notebook 05's XGBoost settings | 0.015 ± 0.002 | 0.034 ± 0.008 | 0.021 ± 0.001 |
 | Fraud AP, embeddings only, tuned XGBoost settings | 0.016 ± 0.002 | 0.072 ± 0.005 | 0.029 ± 0.004 |
 
-How to read the table:
+![Next-token accuracy and embeddings-only fraud AP for the shipped model and both Mac runs](assets/results.png)
+
+How to read the table and chart:
 
 - **Next-token accuracy** is how often the model's top guess for the next token
   is right, on held-out validation sequences.
@@ -240,6 +242,7 @@ NVIDIA's diagram of the original pipeline:
 | `scripts/train_decoder_model_mac.py` | Trainer for the Mac GPU (MPS) |
 | `scripts/train_decoder_model.py` | NVIDIA's NeMo trainer |
 | `scripts/eval_*.py`, `scripts/extract_history_embeddings.py` | The three extra fraud evaluations |
+| `scripts/plot_results.py` | Redraws the results chart, `assets/results.png` |
 | `tests/test_vocab.py` | Checks that no two tokens share an id |
 | `configs/pretrain_financial_decoder.yaml` | Model and training settings |
 | `docs/results/` | Evaluation write-ups and raw numbers |
