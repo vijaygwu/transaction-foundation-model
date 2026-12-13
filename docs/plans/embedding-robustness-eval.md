@@ -47,4 +47,4 @@ The embeddings help if combined − raw AP is above zero in the paired bootstrap
 
 - `scripts/eval_embedding_robustness.py`
 - `docs/results/embedding-robustness.md`, with the summary on PR #1, in
-  `README_MAC.md` and on the class page.
+  `README.md` (then `README_MAC.md`) and on the class page.
