@@ -15,7 +15,7 @@ affiliated with NVIDIA.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.svg">
-  <img src="assets/pipeline-light.svg" alt="The pipeline on a Mac in five stages: data, tokenizer, foundation model, embeddings and fraud detection, with a training path and an inference path">
+  <img src="assets/pipeline-light.svg" alt="The pipeline on a Mac in five stages: data, tokenizer, foundation model, embeddings and use case. A training path leads to the trained decoder; an inference path leads to fraud detection, with other uses marked as not tested here">
 </picture>
 
 The pipeline as it runs on a Mac. NVIDIA's diagram of the original is

@@ -47,8 +47,11 @@ def icon(kind, cx, cy, c):
                         for a, b in left for p, q in right)
         dots = "".join(f'<circle cx="{a}" cy="{b}" r="7" fill="{c}"/>' for a, b in left + right)
         return lines + dots
-    if kind == "train":   # network with a circular arrow: being trained
-        return icon("net", cx, cy, c)
+    if kind == "train":   # a falling loss curve
+        return (f'<path d="M{cx-28} {cy-28}v56h56" {s}/>'
+                f'<path d="M{cx-18} {cy-20}c6 26 16 32 42 34" {s}/>')
+    if kind == "more":
+        return "".join(f'<circle cx="{cx+d}" cy="{cy}" r="6" fill="{c}"/>' for d in (-20, 0, 20))
     if kind == "dots":
         pts = [(-20, 14, 6), (-6, -4, 7), (10, 10, 5), (20, -16, 7), (-18, -18, 5), (4, -22, 4)]
         axes = f'<path d="M{cx-28} {cy-28}v56h56" {s}/>'
@@ -61,16 +64,22 @@ def icon(kind, cx, cy, c):
 
 def tile(t, cx, cy, kind, color, title, lines, tag):
     x, y = cx - TILE / 2, cy - TILE / 2
-    out = [f'<rect x="{x}" y="{y}" width="{TILE}" height="{TILE}" rx="16" fill="{t[color]}"/>',
-           icon(kind, cx, cy, t["icon"]),
-           f'<text x="{cx}" y="{y+TILE+30}" text-anchor="middle" font-size="21" font-weight="600" fill="{t["ink"]}">{title}</text>']
+    if color is None:     # not part of the tested pipeline: outline only
+        box = (f'<rect x="{x+1.5}" y="{y+1.5}" width="{TILE-3}" height="{TILE-3}" rx="16" fill="none" '
+               f'stroke="{t["infer"]}" stroke-width="3" stroke-dasharray="7 7"/>')
+        out = [box, icon(kind, cx, cy, t["infer"]),
+               f'<text x="{cx}" y="{y+TILE+30}" text-anchor="middle" font-size="21" font-weight="600" fill="{t["ink2"]}">{title}</text>']
+    else:
+        out = [f'<rect x="{x}" y="{y}" width="{TILE}" height="{TILE}" rx="16" fill="{t[color]}"/>',
+               icon(kind, cx, cy, t["icon"]),
+               f'<text x="{cx}" y="{y+TILE+30}" text-anchor="middle" font-size="21" font-weight="600" fill="{t["ink"]}">{title}</text>']
     for i, line in enumerate(lines):
         out.append(f'<text x="{cx}" y="{y+TILE+56+i*23}" text-anchor="middle" font-size="17" fill="{t["ink2"]}">{line}</text>')
     if tag:
-        ty = y + TILE + 56 + len(lines) * 23 + 4
-        tw = len(tag) * 8.6 + 22
-        out.append(f'<rect x="{cx-tw/2}" y="{ty-17}" width="{tw}" height="25" rx="12.5" fill="{t["chip"]}" stroke="{t["chip_edge"]}"/>'
-                   f'<text x="{cx}" y="{ty}" text-anchor="middle" font-size="13.5" font-family="{MONO}" fill="{t["ink2"]}">{tag}</text>')
+        ty = y + TILE + 56 + len(lines) * 23 + 8
+        tw = len(tag) * 10 + 26
+        out.append(f'<rect x="{cx-tw/2}" y="{ty-20}" width="{tw}" height="29" rx="14.5" fill="{t["chip"]}" stroke="{t["chip_edge"]}"/>'
+                   f'<text x="{cx}" y="{ty}" text-anchor="middle" font-size="16" font-family="{MONO}" fill="{t["ink2"]}">{tag}</text>')
     return "".join(out)
 
 
@@ -102,16 +111,19 @@ def draw(name, t):
     # inference path: data -> tokenizer -> trained model -> embeddings -> fraud detection
     A.append(path(f"M{cx[0]+g} {BOT-52}H{cx[1]-128}a{r} {r} 0 0 0 {r} -{r}V{MID-30}a{r} {r} 0 0 1 {r} -{r}H{cx[1]-g}", t["infer"], "infer"))
     A.append(path(f"M{cx[1]+g} {MID-44}H{cx[1]+128-14}a{r} {r} 0 0 1 {r} {r}V{BOT-66}a{r} {r} 0 0 0 {r} {r}H{cx[2]-g}", t["infer"], "infer"))
-    A.append(path(f"M{cx[2]+g} {BOT-52}H{cx[3]-g}", t["infer"], "infer"))
-    A.append(path(f"M{cx[3]+g} {BOT-52}H{cx[4]-g}", t["infer"], "infer"))
+    xa, xb = cx[3] - 150, cx[4] - 150      # vertical runs sit in the gaps between panels
+    A.append(path(f"M{cx[2]+g} {BOT-52}H{xa-r}a{r} {r} 0 0 0 {r} -{r}V{MID-50+r}a{r} {r} 0 0 1 {r} -{r}H{cx[3]-g}", t["infer"], "infer"))
+    A.append(path(f"M{cx[3]+g} {MID-58}H{xb-r}a{r} {r} 0 0 0 {r} -{r}V{TOP-52+r}a{r} {r} 0 0 1 {r} -{r}H{cx[4]-g}", t["infer"], "infer"))
+    A.append(path(f"M{cx[3]+g} {MID-42}H{xb-r}a{r} {r} 0 0 1 {r} {r}V{BOT-52-r}a{r} {r} 0 0 0 {r} {r}H{cx[4]-g}", t["infer"], "infer", "7 7"))
     o += A
     o.append(tile(t, cx[0], TOP - 52, "db", "blue", "Past transactions", ["TabFormer, split by date"], "notebook 01"))
     o.append(tile(t, cx[0], BOT - 52, "db", "blue", "Transactions to score", ["later months, held out"], "notebook 01"))
     o.append(tile(t, cx[1], MID - 50, "gear", "aqua", "Tokenizer", ["pandas + NumPy", "13 tokens per transaction"], "notebook 02"))
-    o.append(tile(t, cx[2], TOP - 52, "net", "orange", "Pretraining", ["PyTorch on the Mac GPU", "about 7 hours"], ""))
+    o.append(tile(t, cx[2], TOP - 52, "train", "orange", "Pretraining", ["PyTorch on the Mac GPU", "about 7 hours"], ""))
     o.append(tile(t, cx[2], BOT - 52, "net", "orange", "Trained decoder", ["29M parameters"], "models/"))
-    o.append(tile(t, cx[3], BOT - 52, "dots", "violet", "Extract embeddings", ["512 numbers per transaction"], "notebook 04"))
-    o.append(tile(t, cx[4], BOT - 52, "shield", "red", "Fraud detection", ["XGBoost on CPU"], "notebook 05"))
+    o.append(tile(t, cx[3], MID - 50, "dots", "violet", "Extract embeddings", ["512 numbers per transaction"], "notebook 04"))
+    o.append(tile(t, cx[4], TOP - 52, "shield", "red", "Fraud detection", ["XGBoost on CPU"], "notebook 05"))
+    o.append(tile(t, cx[4], BOT - 52, "more", None, "Other uses", ["anomaly scoring, segmentation", "not tested here"], ""))
 
     ly = H - 34
     for k, (key, word) in enumerate((("train", "Training"), ("infer", "Inference"))):
@@ -121,6 +133,8 @@ def draw(name, t):
     o.append(f'<text x="{W-44}" y="{ly+6}" text-anchor="end" font-size="16" fill="{t["ink2"]}">'
              "On an NVIDIA GPU: RAPIDS for the tokenizer, NeMo AutoModel for pretraining, "
              "XGBoost on CUDA.</text></svg>")
+    o.insert(-1, f'<path d="M392 {ly}h44" stroke="{t["infer"]}" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 7"/>'
+                 f'<text x="450" y="{ly+6}" font-size="16" font-weight="600" fill="{t["ink"]}">Not tested here</text>')
     out = ROOT / "assets" / f"pipeline-{name}.svg"
     out.write_text("".join(o))
     print(f"wrote {out}")
