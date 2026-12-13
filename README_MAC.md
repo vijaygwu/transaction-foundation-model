@@ -57,7 +57,30 @@ the training data) takes about **7 hours** at about 8k tokens/s:
   --output_dir models/decoder-mac-3k
 ```
 
-Then set `MODEL_DIR` in notebook 04 to `models/decoder-mac-3k` and re-run 04 and 05.
+Then re-run notebooks 04 and 05 with `TFM_MODEL_DIR=models/decoder-mac-3k` set in
+the environment. Notebook 04 re-extracts embeddings whenever the model differs from
+the one that made the cached ones.
+
+### Results from two Mac runs
+
+Both runs used the same config and seed. Run 2 is the same as run 1 plus the
+vocabulary fix below. Fraud metrics are XGBoost on the 100k test set (112 frauds).
+
+| | Shipped (NVIDIA) | Mac run 1 (old vocab) | Mac run 2 (fixed vocab) |
+|---|---|---|---|
+| Validation loss | — (copies input) | 0.4837 | 0.4803 |
+| Next-token accuracy | 0.008 | 0.851 | 0.854 |
+| Embeddings only, AUC / AP | 0.888 / 0.016 | 0.953 / 0.042 | 0.917 / 0.011 |
+| Raw + embeddings, AUC / AP | 0.991 / 0.124 | 0.992 / 0.139 | 0.984 / 0.042 |
+| Raw features alone, AUC / AP | 0.985 / 0.059 | 0.985 / 0.059 | 0.985 / 0.059 |
+
+The two runs are equally good language models, but their fraud scores differ a
+lot, and run 2's embeddings *hurt* XGBoost. The fix touched only December
+rows, so most of that spread is probably evaluation noise: AP rests on 112
+positives, and with notebook 05's fixed hyperparameters the combined model
+early-stops after 1–2 trees.
+Treat any single run's "embeddings beat raw features" result as unconfirmed;
+deciding it needs several pretraining seeds and per-model XGBoost tuning.
 
 ## Known differences and issues
 
