@@ -154,11 +154,13 @@ def build_timeline(k_hist: int = 20):
 
     np.save(CACHE / "ids.npy", ids)
     np.save(CACHE / "group_start.npy", group_start)
+    np.save(CACHE / "hist_all.npy", hist)        # every timeline position
+    np.save(CACHE / "pos_of.npy", pos_of)        # concat(train, val, test) index -> position
     for s in SPLITS:
         np.save(CACHE / f"{s}_pos.npy", eval_pos[s])
         np.save(CACHE / f"{s}_hist.npy", hist[eval_pos[s]])
     json.dump({"sep": int(sep), "bos": int(bos), "pad": int(pad), "hist_names": hist_names,
-               "k_hist_features": k_hist, "n": int(n)}, open(CACHE / "meta.json", "w"), indent=2)
+               "k_hist_features": k_hist, "n": int(n), "split_offset": split_offset}, open(CACHE / "meta.json", "w"), indent=2)
     log(f"timeline: {n:,} txns, {len(starts):,} cards -> {CACHE}")
 
 

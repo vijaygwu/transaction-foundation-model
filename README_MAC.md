@@ -74,13 +74,19 @@ vocabulary fix below. Fraud metrics are XGBoost on the 100k test set (112 frauds
 | Raw + embeddings, AUC / AP | 0.991 / 0.124 | 0.992 / 0.139 | 0.984 / 0.042 |
 | Raw features alone, AUC / AP | 0.985 / 0.059 | 0.985 / 0.059 | 0.985 / 0.059 |
 
-These are single-seed numbers from notebook 05, and they mislead. Over 10
-XGBoost seeds (`docs/results/embedding-robustness.md`), raw features alone
-average AP **0.114**, and adding embeddings *lowers* AP for all three models.
-Every paired bootstrap CI for combined − raw is below zero. Correct pretraining
-does help the embeddings on their own: run 1's tuned embeddings-only AP is 0.072,
-against 0.016 for the shipped model. Notebook 04 embeds each transaction alone,
-without its history, which may be why the embeddings add nothing.
+These are single-seed numbers from notebook 05, and they mislead. Three
+follow-up evaluations in `docs/results/` show that this benchmark **can't
+measure** whether the embeddings help:
+
+- over 10 XGBoost seeds (`embedding-robustness.md`)
+- with each transaction's card history (`history-embeddings.md`)
+- on every val/test fraud (`full-split-evaluation.md`)
+
+Test AP is low and unstable (it moves about ±0.03 with tree count and seed). Most
+of the raw baseline's strength is memorized User and Merchant IDs, and even
+clearly informative history features don't reliably help. What does hold up:
+correct pretraining makes the embeddings themselves more predictive than the
+shipped model's (for example, embeddings-only AP 0.072 vs 0.016 over 10 seeds).
 
 ## Known differences and issues
 

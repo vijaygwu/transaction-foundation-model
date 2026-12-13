@@ -397,8 +397,8 @@ compute ≈ 6 × params × tokens
 
 <section class="band steel" id="fraud">
   <div class="wrap">
-    <h2>Averaged over 10 seeds, the embeddings make fraud detection worse, not better</h2>
-    <p>Notebook 05 trains <strong>XGBoost</strong> three ways and scores each on the held-out test months, with embeddings from three models: NVIDIA's shipped (copying) model and two Mac runs with the same config and seed, the second with the vocabulary fix. Raw features don't use the model, so they score the same every time. Each bar is the mean over 10 XGBoost seeds: a single seed, as the notebook uses, can mislead badly.</p>
+    <h2>Does pretraining help catch fraud? This benchmark can't tell, and finding that out was the lesson</h2>
+    <p>Notebook 05 trains <strong>XGBoost</strong> three ways and scores each on the held-out test months, with embeddings from three models: NVIDIA's shipped (copying) model and two Mac runs with the same config and seed, the second with the vocabulary fix. Raw features don't use the model, so they score the same every time. Each bar is the mean over 10 XGBoost seeds: a single seed, as the notebook uses, can mislead badly. Even 10 seeds isn't enough here, as the note below explains.</p>
     <div class="two">
       <div>
         <h3>Average precision (the number that matters at 0.12% fraud)</h3>
@@ -406,7 +406,7 @@ compute ≈ 6 × params × tokens
         <div class="bars" id="ap"></div>
         <h3>ROC AUC (looks great for everyone)</h3>
         <div class="bars" id="auc"></div>
-        <p class="mute small" style="margin-top:12px">Grey: NVIDIA's shipped model (bug 1 below). Red and black: two Mac runs trained with the shift. Notebook 05's single seed made run 1 look like a win (combined AP 0.139 against raw 0.059), but that baseline seed was unlucky: over 10 seeds raw features average 0.114, and adding any model's embeddings lowers AP. A paired bootstrap puts combined − raw below zero for all three models. Correct pretraining does make the embeddings more informative on their own (run 1, tuned: 0.072 vs the shipped model's 0.016), just not more than the raw columns. Test sample: 112 frauds.</p>
+        <p class="mute small" style="margin-top:12px">Grey: NVIDIA's shipped model (bug 1 below). Red and black: two Mac runs trained with the shift. Notebook 05's single seed made run 1 look like a win (combined AP 0.139 against raw 0.059), but that baseline seed was unlucky: over 10 seeds raw features average 0.114. That looked like "embeddings hurt", but three more checks showed the benchmark itself can't rank features. Its test sample kept only 112 of 2,724 test frauds. Scored on every fraud, AP still swings ±0.03 with tree count. Most of the raw baseline's strength is memorized user and merchant IDs, and even clearly useful history features (amount vs the card's recent average) don't reliably help. One thing held up in every check: correct pretraining makes the embeddings themselves more predictive (embeddings-only 0.072 for run 1 vs 0.016 for the shipped model).</p>
       </div>
       <div>
         <h3>XGBoost in one paragraph</h3>
@@ -433,7 +433,7 @@ compute ≈ 6 × params × tokens
           <li>actual next-token loss about <strong>24</strong>, far worse than uniform guessing (8.74), because it is confidently wrong;</li>
           <li>our finished Mac model, trained with the shift: loss <strong>0.52</strong>, top guess right <strong>85%</strong> of the time.</li>
         </ul>
-        <p>On notebook 05's single seed its embeddings seemed to help XGBoost, because they still describe the current transaction, so nobody noticed. Retrained with the shift, next-token accuracy went from 0.8% to 85%, and embeddings-only AP roughly doubled to quadrupled. But the combined score, the one people look at, never showed a gain that survived 10 seeds. <strong>Lesson: a downstream metric can look fine while the pretraining task is broken. Test the pretraining task directly.</strong></p>
+        <p>On notebook 05's single seed its embeddings seemed to help XGBoost, because they still describe the current transaction, so nobody noticed. Retrained with the shift, next-token accuracy went from 0.8% to 85%, and the embeddings on their own became several times more predictive of fraud. The downstream benchmark, though, turned out too noisy to show whether that adds anything to the raw columns. <strong>Lesson: a downstream metric can look fine while the pretraining task is broken. Test the pretraining task directly.</strong></p>
       </div>
       <div class="demo">
         <h3>See the difference</h3>
@@ -662,7 +662,7 @@ const qs=[
   "Why not use GPT's text tokenizer on these rows? What would it do with \"$134.09\" or a merchant id like -7276120921?",
   "Merchant hashing puts about 50 merchants per bucket. What does a collision cost, and how would you choose the number of buckets?",
   "Category is predicted at 96% only because it comes after merchant. What happens if you put category first? Is field order a hyperparameter?",
-  "Two Mac runs with the same seed and nearly identical validation loss gave combined AP 0.139 and 0.042 on one XGBoost seed; over 10 seeds both fall below raw features alone. Notebook 04 embeds each transaction without its history. Design the experiment you would run next to give the embeddings a fair chance, and say what result would convince you.",
+  "Adding a clearly informative feature (amount ÷ the card's recent average: 2.8× for fraud, 1.1× for legitimate) made this benchmark's score go down. List three reasons an evaluation can punish a good feature, and say how you would check each one.",
   "The copying model had good-looking downstream results. What other ML pipelines could hide a broken objective behind a working metric?",
   "Should a bank's model be allowed to memorise individual customers? What are the privacy risks of releasing its weights?",
   "This model predicts transactions. Could it also generate synthetic ones? What would you need to check before using them?"
