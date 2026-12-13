@@ -36,7 +36,7 @@ step underneath. NVIDIA's own diagram is
 | Runs on a Mac | pandas, NumPy and scikit-learn stand in for cuDF, CuPy and cuML; training runs on the Mac GPU (MPS); XGBoost runs on CPU |
 | Label-shift bug found | NVIDIA's shipped checkpoint copies its input instead of predicting the next token. The Mac trainer fixes this; NVIDIA's training path still has it |
 | Token id collision fixed | `MONTH_12` and `CARD_0` shared an id. Fixed, with a test |
-| Two full training runs | 3,000 steps each, about 7 hours on an M5 Pro |
+| Two trained models included | 3,000 steps each, about 7 hours on an M5 Pro; download them with `git lfs pull` |
 | Three extra fraud evaluations | Scripts and write-ups in [`docs/results/`](docs/results/) |
 
 Details on both bugs are under [Known issues](#known-issues).
@@ -47,7 +47,7 @@ Details on both bugs are under [Known issues](#known-issues).
 
 ```bash
 brew install uv git-lfs libomp      # libomp is required by XGBoost on macOS
-git lfs install && git lfs pull      # NVIDIA's pretrained checkpoint (~56 MB)
+git lfs install && git lfs pull      # the three trained models (~290 MB)
 uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python -r requirements-mac.txt
 .venv/bin/jupyter notebook           # or run headless with papermill, below
@@ -85,15 +85,28 @@ over the training data. It takes about **7 hours** at about 8k tokens/s:
   --validation_dataset.data_path data/decoder_corpus/val_corpus.txt \
   --step_scheduler.max_steps 3000 --step_scheduler.val_every_steps 250 \
   --step_scheduler.ckpt_every_steps 500 --val_batches 32 --log_every 10 \
-  --output_dir models/decoder-mac-3k
+  --output_dir models/my-decoder
 ```
 
-Then re-run notebooks 04 and 05 with `TFM_MODEL_DIR=models/decoder-mac-3k` set
+Then re-run notebooks 04 and 05 with `TFM_MODEL_DIR=models/my-decoder` set
 in the environment. Notebook 04 re-extracts embeddings whenever the model
 differs from the one that made the cached ones.
 
-The Mac-trained checkpoints are not in the repo. Only NVIDIA's shipped
-checkpoint is, in `models/decoder-foundation-model/`.
+### Trained models in this repo
+
+You can skip training. `git lfs pull` downloads three models:
+
+| Folder | What it is | Token ids |
+|---|---|---|
+| `models/decoder-mac-3k-fixed/` | Mac run 2, the one to use (116 MB) | Current |
+| `models/decoder-mac-3k/` | Mac run 1, kept so the results can be reproduced (116 MB) | Old; see [Known issues](#known-issues) |
+| `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (56 MB) | Old |
+
+To use run 2 in notebooks 04 and 05, set
+`TFM_MODEL_DIR=models/decoder-mac-3k-fixed`.
+
+Both Mac models were trained only on IBM's synthetic TabFormer transactions.
+They are for learning and experiments, not for scoring real transactions.
 
 ## Results
 
@@ -155,14 +168,12 @@ Why the benchmark can't measure it:
 Before you start:
 
 - Run notebooks 01, 02 and 04.
-- Train both Mac models, about 7 hours each. Run 1 was trained at commit
-  `148aa2d`, before the token id fix, into `models/decoder-mac-3k`. Run 2 was
-  trained after it, into `models/decoder-mac-3k-fixed`.
+- Run `git lfs pull` to get the three models, or train your own.
 - Checkpoints trained before the fix (NVIDIA's shipped one and run 1) need
   `--old-vocab`.
 
-Once the models exist, the steps below take about 4 hours on an M5 Pro, most of
-it the two history-embedding extractions.
+The steps below take about 4 hours on an M5 Pro, most of it the two
+history-embedding extractions.
 
 ```bash
 PY=.venv/bin/python
@@ -241,6 +252,7 @@ NVIDIA's diagram of the original pipeline:
 | `scripts/train_decoder_model.py` | NVIDIA's NeMo trainer |
 | `scripts/eval_*.py`, `scripts/extract_history_embeddings.py` | The three extra fraud evaluations |
 | `scripts/plot_results.py` | Redraws the README's pipeline diagram and results chart, in light and dark versions |
+| `models/` | The two Mac-trained models and NVIDIA's shipped checkpoint (Git LFS) |
 | `tests/test_vocab.py` | Checks that no two tokens share an id |
 | `configs/pretrain_financial_decoder.yaml` | Model and training settings |
 | `docs/results/` | Evaluation write-ups and raw numbers |
