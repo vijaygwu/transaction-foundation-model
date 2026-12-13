@@ -13,7 +13,19 @@ them.
 This repo is based on NVIDIA's code (Apache 2.0). It is not maintained by or
 affiliated with NVIDIA.
 
-![Architecture diagram](assets/architecture_diagram.png)
+```mermaid
+flowchart LR
+    A["TabFormer transactions<br/>(notebook 01)"] --> B["Tokenizer<br/>pandas + NumPy<br/>(notebook 02)"]
+    B --> C["Pretraining on the Mac GPU<br/>PyTorch MPS, ~7 hours<br/>(train_decoder_model_mac.py)"]
+    C --> D["Decoder model<br/>~29M parameters"]
+    B --> E["Embedding extraction<br/>(notebook 04)"]
+    D --> E
+    E --> F["Fraud detection<br/>XGBoost on CPU<br/>(notebook 05)"]
+```
+
+The pipeline as it runs on a Mac. On an NVIDIA GPU the same steps use RAPIDS
+for the tokenizer and NeMo AutoModel for pretraining; NVIDIA's original diagram
+is [below](#running-on-an-nvidia-gpu).
 
 **Contents:** [What's different](#whats-different-from-nvidias-original) ·
 [Quickstart on a Mac](#quickstart-on-a-mac) · [Results](#results) ·
@@ -209,6 +221,10 @@ jupyter notebook --ip=0.0.0.0 --port=8888 --no-browser --allow-root
 
 Open the URL Jupyter prints and run notebooks 01–05 in order. Each notebook
 installs its own dependencies.
+
+NVIDIA's diagram of the original pipeline:
+
+![NVIDIA's architecture diagram of the original pipeline](assets/architecture_diagram.png)
 
 > **Warning:** the NeMo training path (`scripts/train_decoder_model.py`) still
 > has the label-shift bug described below, so a model trained that way learns to
