@@ -13,19 +13,14 @@ them.
 This repo is based on NVIDIA's code (Apache 2.0). It is not maintained by or
 affiliated with NVIDIA.
 
-```mermaid
-flowchart LR
-    A["TabFormer transactions<br/>(notebook 01)"] --> B["Tokenizer<br/>pandas + NumPy<br/>(notebook 02)"]
-    B --> C["Pretraining on the Mac GPU<br/>PyTorch MPS, ~7 hours<br/>(train_decoder_model_mac.py)"]
-    C --> D["Decoder model<br/>~29M parameters"]
-    B --> E["Embedding extraction<br/>(notebook 04)"]
-    D --> E
-    E --> F["Fraud detection<br/>XGBoost on CPU<br/>(notebook 05)"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.png">
+  <img src="assets/pipeline-light.png" alt="The pipeline on a Mac: transactions, tokenizer, pretraining, decoder model, embeddings, fraud detection, with the NVIDIA original's tool under each step">
+</picture>
 
-The pipeline as it runs on a Mac. On an NVIDIA GPU the same steps use RAPIDS
-for the tokenizer and NeMo AutoModel for pretraining; NVIDIA's original diagram
-is [below](#running-on-an-nvidia-gpu).
+The pipeline as it runs on a Mac, with what NVIDIA's original uses for each
+step underneath. NVIDIA's own diagram is
+[below](#running-on-an-nvidia-gpu).
 
 **Contents:** [What's different](#whats-different-from-nvidias-original) ·
 [Quickstart on a Mac](#quickstart-on-a-mac) · [Results](#results) ·
@@ -112,7 +107,10 @@ fix.
 | Fraud AP, embeddings only, notebook 05's XGBoost settings | 0.015 ± 0.002 | 0.034 ± 0.008 | 0.021 ± 0.001 |
 | Fraud AP, embeddings only, tuned XGBoost settings | 0.016 ± 0.002 | 0.072 ± 0.005 | 0.029 ± 0.004 |
 
-![Next-token accuracy and embeddings-only fraud AP for the shipped model and both Mac runs](assets/results.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/results-dark.png">
+  <img src="assets/results-light.png" alt="Next-token accuracy and embeddings-only fraud average precision for the shipped model and both Mac runs">
+</picture>
 
 How to read the table and chart:
 
@@ -242,7 +240,7 @@ NVIDIA's diagram of the original pipeline:
 | `scripts/train_decoder_model_mac.py` | Trainer for the Mac GPU (MPS) |
 | `scripts/train_decoder_model.py` | NVIDIA's NeMo trainer |
 | `scripts/eval_*.py`, `scripts/extract_history_embeddings.py` | The three extra fraud evaluations |
-| `scripts/plot_results.py` | Redraws the results chart, `assets/results.png` |
+| `scripts/plot_results.py` | Redraws the README's pipeline diagram and results chart, in light and dark versions |
 | `tests/test_vocab.py` | Checks that no two tokens share an id |
 | `configs/pretrain_financial_decoder.yaml` | Model and training settings |
 | `docs/results/` | Evaluation write-ups and raw numbers |
