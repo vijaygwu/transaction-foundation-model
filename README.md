@@ -14,12 +14,11 @@ This repo is based on NVIDIA's code (Apache 2.0). It is not maintained by or
 affiliated with NVIDIA.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.png">
-  <img src="assets/pipeline-light.png" alt="The pipeline on a Mac: transactions, tokenizer, pretraining, decoder model, embeddings, fraud detection, with the NVIDIA original's tool under each step">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.svg">
+  <img src="assets/pipeline-light.svg" alt="The pipeline on a Mac in five stages: data, tokenizer, foundation model, embeddings and fraud detection, with a training path and an inference path">
 </picture>
 
-The pipeline as it runs on a Mac, with what NVIDIA's original uses for each
-step underneath. NVIDIA's own diagram is
+The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
 [below](#running-on-an-nvidia-gpu).
 
 **Contents:** [What's different](#whats-different-from-nvidias-original) ·
@@ -251,7 +250,7 @@ NVIDIA's diagram of the original pipeline:
 | `scripts/train_decoder_model_mac.py` | Trainer for the Mac GPU (MPS) |
 | `scripts/train_decoder_model.py` | NVIDIA's NeMo trainer |
 | `scripts/eval_*.py`, `scripts/extract_history_embeddings.py` | The three extra fraud evaluations |
-| `scripts/plot_results.py` | Redraws the README's pipeline diagram and results chart, in light and dark versions |
+| `scripts/draw_pipeline.py`, `scripts/plot_results.py` | Redraw the README's pipeline diagram and results chart, in light and dark versions |
 | `models/` | The two Mac-trained models and NVIDIA's shipped checkpoint (Git LFS) |
 | `tests/test_vocab.py` | Checks that no two tokens share an id |
 | `configs/pretrain_financial_decoder.yaml` | Model and training settings |
