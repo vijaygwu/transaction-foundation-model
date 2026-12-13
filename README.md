@@ -1,8 +1,10 @@
 # Transaction Foundation Model on Apple Silicon
 
-A Mac port of NVIDIA's
-[transaction-foundation-model](https://github.com/NVIDIA-AI-Blueprints/transaction-foundation-model)
-developer example. It pretrains a small decoder-only transformer (~29M
+**Train a transaction foundation model on your Mac: an Apple silicon port of
+NVIDIA's
+[developer example](https://github.com/NVIDIA-AI-Blueprints/transaction-foundation-model).**
+
+It pretrains a small decoder-only transformer (~29M
 parameters) on tokenized card transactions, extracts embeddings, and tests them
 on fraud detection with XGBoost. All five notebooks run on an Apple Silicon Mac
 with no NVIDIA GPU. The same code still uses RAPIDS, CUDA and NeMo when it finds
