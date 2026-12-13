@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transaction foundation model explained</title>
+<meta name="claude:search" content="A detailed lecture explainer for undergraduates on how a small Llama-style language model learns from credit-card transaction histories and helps detect fraud. It covers the data, a hand-built tokenizer, attention, RoPE and SwiGLU, cross-entropy and the training run, what the model actually predicts, embeddings with XGBoost, two real bugs, and exercises. Interactive tokenizer, causal mask, loss slider and label-shift toggle, in steel grey, black and alarm red.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272b);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4a5258,#a3adb4);--line:light-dark(#b9c1c8,#363d43);--red:#e8251a;--card:light-dark(#ffffff,#1c2024);--dark:light-dark(#0b0c0d,#0b0d0e);--on-dark:#eef1f3}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:700;line-height:1.08;margin:0 0 .5em}
+h1{font-size:clamp(32px,5vw,52px);max-width:18ch}
+h2{font-size:clamp(26px,3.4vw,38px);max-width:28ch}
+h3{font-size:20px;font-weight:600;margin-top:1.2em}
+h3:first-child{margin-top:0}
+p,li{max-width:70ch}
+p{margin:0 0 1em}
+ul,ol{padding-left:1.3em}
+a{color:inherit}
+code{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.eq{font:15px/1.5 ui-monospace,Menlo,monospace;background:var(--panel);border-radius:6px;padding:10px 12px;margin:0 0 1em;overflow-x:auto;white-space:pre}
+.black .eq{background:#22272b}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.steel{background:var(--panel)}
+.steel .eq{background:var(--card)}
+.black{background:var(--dark);color:var(--on-dark)}
+.black .mute{color:#a3adb4}
+.black th{color:#a3adb4}
+.black td,.black th{border-color:#363d43}
+.mute{color:var(--mute)}
+.small{font-size:14px}
+.kicker{font-size:15px;color:var(--mute);margin-bottom:6px}
+.black .kicker{color:#a3adb4}
+nav{position:sticky;top:0;z-index:5;background:var(--dark);color:var(--on-dark);padding:0 max(5vw,16px)}
+nav .scroll{display:flex;gap:2px;max-width:1240px;margin:0 auto}
+nav a{display:block;padding:12px 10px;font-size:14px;text-decoration:none;white-space:nowrap;min-height:44px}
+nav a:hover,nav a:focus-visible{background:#2a3035}
+@media(max-width:900px){nav{position:static}}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,56px);align-items:start}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.lede{font-size:19px;max-width:44ch}
+.demo{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;color:var(--ink)}
+.picker{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input[type=range]{width:100%;min-height:44px;accent-color:var(--red)}
+.raw{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px 14px;font-size:14px;margin-bottom:14px}
+.raw div{border-bottom:1px solid var(--line);padding:4px 0}
+.raw b{display:block;font-weight:500;color:var(--mute);font-size:13px}
+.arrow{font-size:13px;color:var(--mute);margin:6px 0}
+.toks{display:flex;flex-wrap:wrap;gap:6px}
+.tok{font:600 13.5px/1 ui-monospace,Menlo,monospace;padding:8px 9px;border-radius:6px;background:var(--panel);border:1px solid var(--line);color:var(--ink)}
+.tok.sp{background:transparent;border-style:dashed;color:var(--mute)}
+.tok.leak{border-color:var(--red);color:var(--red)}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:clamp(16px,3vw,36px)}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:clamp(16px,2.5vw,28px)}
+.big{font:700 clamp(30px,4.4vw,48px)/1 "Inter Tight",sans-serif;display:block;margin-bottom:6px}
+.red{color:var(--red)}
+.steps{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;max-width:none}
+@media(max-width:640px){.steps li{grid-template-columns:minmax(0,1fr)}}
+.steps .t{font-weight:600}
+.steps .time{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px)}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.stack-arch{display:grid;gap:6px;font-size:14.5px}
+.layer{padding:10px 12px;border-radius:6px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
+.layer.rep{background:var(--red);color:#fff;border-color:var(--red)}
+.layer.rep small{display:block;opacity:.92}
+svg{display:block;width:100%}
+.bars{display:grid;gap:12px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:12px;align-items:center}
+.bar .track{background:var(--panel);border-radius:4px;height:30px}
+.steel .bar .track{background:var(--card)}
+.bar .fill{height:100%;border-radius:4px;background:var(--ink);display:flex;align-items:center;justify-content:flex-end;padding-right:8px;color:var(--bg);font-weight:600;font-size:14px}
+.bar .fill.hot{background:var(--red);color:#fff}
+.bar .fill.gr{background:var(--mute);color:var(--bg)}
+.bar .fill.lo{justify-content:flex-start;padding-left:calc(100% + 8px);color:var(--ink);white-space:nowrap}
+@media(max-width:560px){.bar{grid-template-columns:minmax(0,1fr)}}
+.shift{display:grid;gap:4px;margin-top:10px}
+.shift .row{display:flex;gap:4px;align-items:center;flex-wrap:nowrap}
+.shift .lbl{width:5.5em;flex:none;font-size:13px;color:var(--mute)}
+.shift .tok{font-size:12.5px;padding:7px 6px}
+.shift .tok.same{border-color:var(--red);color:var(--red)}
+.qs{list-style:none;padding:0;margin:0;display:grid;gap:14px}
+.qs li{border-left:3px solid var(--red);padding-left:14px;max-width:76ch}
+details{margin-top:12px;border-top:1px solid var(--line)}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.mask{display:grid;gap:2px;font:12px/1 ui-monospace,Menlo,monospace}
+.mask .c{aspect-ratio:1;border-radius:2px;background:var(--panel)}
+.mask .c.on{background:var(--ink)}
+.mask .c.me{background:var(--red)}
+.mask .h{display:flex;align-items:center;justify-content:flex-end;padding-right:6px;color:var(--mute);white-space:nowrap;overflow:hidden}
+.mask button.h{min-height:0;border:0;background:none;padding:0 6px 0 0;font:inherit;color:var(--mute)}
+.mask button.h[aria-pressed=true]{color:var(--red);background:none;font-weight:700}
+.pred{display:grid;gap:6px}
+.pred .r{display:grid;grid-template-columns:minmax(0,9em) minmax(0,9em) minmax(0,1fr);gap:10px;align-items:center;font-size:14px;border-bottom:1px solid var(--line);padding:6px 0}
+.pred .r.head{color:var(--mute);font-size:13px}
+.pred .g{display:flex;flex-wrap:wrap;gap:4px}
+.pred .g span{font:600 12.5px/1 ui-monospace,Menlo,monospace;padding:6px 7px;border-radius:5px;background:var(--panel)}
+.pred .g span.hit{background:var(--ink);color:var(--bg)}
+@media(max-width:560px){.pred .r{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pred .g{grid-column:1/-1}}
+.fbar{height:10px;border-radius:3px;background:var(--panel);position:relative;min-width:60px}
+.fbar i{position:absolute;inset:0 auto 0 0;background:var(--ink);border-radius:3px}
+.fbar b{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--red);border-radius:1px}
+.outline{display:grid;gap:8px;list-style:none;padding:0;margin:0}
+.outline li{display:grid;grid-template-columns:4.5em minmax(0,1fr);gap:12px;max-width:none;padding:8px 0;border-bottom:1px solid #363d43}
+.outline .m{font-weight:600;color:var(--red);font-variant-numeric:tabular-nums}
+dl.gloss{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr);gap:8px 20px;margin:0}
+dl.gloss dt{font-weight:600}
+dl.gloss dd{margin:0;max-width:70ch}
+@media(max-width:600px){dl.gloss{grid-template-columns:minmax(0,1fr)}dl.gloss dd{margin-bottom:8px}}
+.note{border-left:3px solid var(--red);padding:4px 0 4px 14px;margin:0 0 1em;max-width:72ch}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.fill{transition:width .4s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band steel">
+  <div class="wrap hero">
+    <div>
+      <h1>A language model that reads credit-card histories</h1>
+      <p class="lede">Spell each transaction as a short "sentence" of tokens, string a customer's history into a "document", and train a small GPT-style model to predict what comes next. What it learns along the way, its <em>embedding</em>, helps a classifier catch fraud.</p>
+      <p class="mute small">NVIDIA's open example, run end to end on an Apple-silicon Mac. Data: TabFormer, 24.4 million synthetic transactions from 2,000 synthetic customers, 0.12% labelled fraud. No real people.</p>
+    </div>
+    <div class="demo" aria-label="Tokenizer demo">
+      <h3>Try it: one transaction becomes 12 tokens</h3>
+      <div class="picker" id="pick" role="group" aria-label="Choose a transaction"></div>
+      <div class="raw" id="raw"></div>
+      <div class="arrow">tokenizer ↓ (red: the token that names the customer, see the caveats)</div>
+      <div class="toks" id="toks"></div>
+      <p class="mute small" style="margin:12px 0 0">Tokens are real lines from the training corpus; the raw values above are illustrative of rows that produce them.</p>
+    </div>
+  </div>
+</header>
+
+<nav aria-label="Sections"><div class="scroll">
+  <a href="#lecture">Lecture plan</a><a href="#idea">Idea</a><a href="#data">Data</a><a href="#tokens">Tokenizer</a><a href="#transformer">Transformer</a><a href="#training">Training</a><a href="#learned">What it learned</a><a href="#embed">Embeddings</a><a href="#fraud">Fraud</a><a href="#bugs">Two bugs</a><a href="#mac">Running it</a><a href="#caveats">Caveats</a><a href="#exercises">Exercises</a><a href="#glossary">Glossary</a><a href="#reading">Reading</a>
+</div></nav>
+
+<section class="band black" id="lecture">
+  <div class="wrap two">
+    <div>
+      <h2>One 75-minute lecture, or two 50-minute ones</h2>
+      <p>The page runs top to bottom in teaching order. Each section stands alone, so you can skip the transformer internals for a non-ML audience or spend a whole session on them for an ML course.</p>
+      <p class="mute"><strong>Prerequisites:</strong> basic probability (log, softmax), matrix multiplication, and what a classifier is. No prior transformer knowledge needed.</p>
+      <p class="mute"><strong>Students should leave able to:</strong> explain self-supervised pretraining; tokenize a table row by hand; read the attention equation; compute cross-entropy and perplexity; explain why average precision beats ROC AUC on rare events; and describe how a label-shift bug can hide behind good downstream numbers.</p>
+    </div>
+    <ol class="outline" id="outline"></ol>
+  </div>
+</section>
+
+<section class="band" id="idea">
+  <div class="wrap">
+    <h2>The idea: language modelling works on anything you can spell as tokens</h2>
+    <div class="grid3">
+      <div><span class="big">Word → field</span><p>Each transaction is spelled as 12 tokens (amount bucket, merchant, category, hour…) followed by <code>&lt;sep&gt;</code>, like a full stop.</p></div>
+      <div><span class="big">Text → history</span><p>A customer's transactions, in time order, are packed into sequences of 4,096 tokens: about 315 transactions, several months of spending.</p></div>
+      <div><span class="big">Predict → <span class="red">detect</span></span><p>The model is trained only to guess the next token. Nobody tells it about fraud. Afterwards its internal summary of a history goes to an ordinary classifier.</p></div>
+    </div>
+    <h3>Why bother? The foundation-model recipe</h3>
+    <p>Fraud labels are rare (about 1 in 820 transactions here) and expensive: someone has to investigate and confirm each one. Transaction logs are plentiful and free. So we split the work in two:</p>
+    <ol>
+      <li><strong>Pretrain</strong> once, on all the unlabelled data, with a <em>self-supervised</em> task: the data supplies its own answers (the next token is right there in the log).</li>
+      <li><strong>Reuse</strong> the learned representation for many small labelled tasks: fraud, churn, credit risk, customer segments. Each needs far fewer labels than training from scratch.</li>
+    </ol>
+    <p>This is exactly how GPT-style models are built for text. The interesting question for class is how much of that recipe transfers to structured data, and where it breaks.</p>
+  </div>
+</section>
+
+<section class="band steel" id="data">
+  <div class="wrap">
+    <h2>The data: 24.4 million synthetic card swipes, split by time</h2>
+    <div class="grid4">
+      <div><span class="big">24.4M</span>transactions</div>
+      <div><span class="big">2,000</span>customers, several cards each</div>
+      <div><span class="big">100,343</span>distinct merchants</div>
+      <div><span class="big red">0.12%</span>labelled fraud</div>
+    </div>
+    <p style="margin-top:20px"><strong>TabFormer</strong> (IBM, 2021) is generated by a simulator of customers who shop at merchants with realistic habits, and of fraudsters who sometimes take over a card. Each row has user, card, date and time, amount, how the card was used (swipe, chip or online), merchant name, city, state and ZIP, merchant category code (MCC), any errors, and an "Is Fraud?" label.</p>
+    <h3>Split by time, not at random</h3>
+    <p>Notebook 01 sorts everything by date and cuts it 80 / 10 / 10: the oldest 19.5M rows train, the next 2.44M validate, the newest 2.44M test. A random split would let the model see a customer's future while being graded on their past, which is <em>leakage</em>: scores look better than they would be in real deployment, where you only ever predict forward in time.</p>
+    <ol class="steps" id="steps"></ol>
+    <p class="mute small" style="margin-top:12px">Times measured on the Mac (Apple M-series, 64 GB unified memory). On an 8-GPU NVIDIA server, pretraining takes minutes.</p>
+  </div>
+</section>
+
+<section class="band" id="tokens">
+  <div class="wrap">
+    <h2>The tokenizer: a hand-built vocabulary, one family of tokens per column</h2>
+    <p>Text models learn their vocabulary from data (byte-pair encoding). Here every token family is designed by hand. Each choice trades detail for generalisation: fewer, coarser tokens are seen more often and learned better, but carry less information.</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>#</th><th>Field</th><th>Tokens</th><th class="n">Count</th><th>How it's encoded</th><th>Why</th></tr></thead>
+      <tbody id="ftab"></tbody>
+    </table></div>
+    <p class="mute small" style="margin-top:12px">Plus 5 special tokens: <code>&lt;pad&gt; &lt;bos&gt; &lt;eos&gt; &lt;sep&gt; &lt;unk&gt;</code>, for 6,251 token strings in all. (Only 6,250 distinct ids: see bug 2.)</p>
+
+    <div class="two" style="margin-top:28px">
+      <div>
+        <h3>Hashing merchants: 100,343 names into 2,000 buckets</h3>
+        <p>A token per merchant would be 100k rows in the embedding table, most seen only a handful of times. Instead the cleaned merchant name is hashed with <strong>MurmurHash3</strong> and reduced modulo 2,000:</p>
+        <div class="eq">bucket = (murmur3(name) + 0x9E3779B9) mod 2³² mod 2000</div>
+        <p>That puts about 50 merchants in each bucket on average. A <em>collision</em> means the model can't tell, say, a petrol station from a florist that happen to share a bucket; it has to use the category and MCC tokens to disambiguate. The "hashing trick" is a standard way to bound vocabulary size for huge categorical features.</p>
+        <p class="mute small">The odd constant 0x9E3779B9 (2³² divided by the golden ratio) comes from how NVIDIA's GPU library combines hashes. Reproducing it exactly was needed for the Mac version to produce the same tokens.</p>
+      </div>
+      <div>
+        <h3>Packing a history into training sequences</h3>
+        <p>Rows are sorted by customer, card and time, then written out as one long stream per customer:</p>
+        <div class="eq">&lt;bos&gt; [12 tokens] &lt;sep&gt; [12 tokens] &lt;sep&gt; … &lt;eos&gt;</div>
+        <p>The stream is cut into windows of 4,096 tokens. 13 tokens per transaction (12 + separator) gives 315 transactions per window. Result: 64,335 training windows, 9,739 validation and 10,651 test.</p>
+        <p>Everything that varies within a customer (amount, merchant, time) has to be predicted from context; everything that stays fixed (customer, home ZIP) can be read off the previous transaction. That shapes what the model finds easy, as the "What it learned" section shows.</p>
+        <p class="note">Discretising is lossy on purpose: amount buckets throw away cents, hours throw away minutes, ZIP3 throws away the last two digits. An optional time-since-last-transaction token exists in the code but is off by default, a nice student experiment.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band black" id="transformer">
+  <div class="wrap">
+    <h2>The model: a 29-million-parameter Llama, trained from scratch</h2>
+    <div class="two">
+      <div>
+        <p>Same architecture family as Meta's Llama 3, but nearly 300 times smaller than its smallest 8-billion-parameter version. It is a <strong>decoder-only transformer</strong>: each position may look only at earlier positions, so a single forward pass produces a next-token prediction at all 4,096 positions at once.</p>
+        <div class="scroll"><table><tbody id="mtab"></tbody></table></div>
+      </div>
+      <div class="stack-arch" aria-label="Model architecture">
+        <div class="layer">Output: probability for each of 6,251 next tokens (softmax)</div>
+        <div class="layer">Final RMSNorm → linear 512 → 6,251 ("logits")</div>
+        <div class="layer rep">× 8 identical blocks
+          <small>x ← x + Attention(RMSNorm(x)) · 8 query heads, 2 key/value heads, RoPE, causal mask</small>
+          <small>x ← x + SwiGLU(RMSNorm(x)) · 512 → 1,408 → 512</small>
+        </div>
+        <div class="layer">Embedding lookup: token id → 512 numbers</div>
+        <div class="layer">Input: 4,096 token ids (≈ 315 transactions)</div>
+        <p class="small mute" style="margin:8px 0 0">The arrow of <em>x</em> through the blocks is the "residual stream": each block reads it and adds a correction. The 512 numbers at the last position after the last block are the <strong>embedding</strong> used for fraud.</p>
+      </div>
+    </div>
+
+    <div class="two" style="margin-top:32px">
+      <div>
+        <h3>1 · Self-attention: each token gathers information from earlier ones</h3>
+        <p>Every position computes three vectors from its current state: a <strong>query</strong> (what am I looking for?), a <strong>key</strong> (what do I offer?) and a <strong>value</strong> (what will I pass on?).</p>
+        <div class="eq">Attention(Q, K, V) = softmax( Q Kᵀ / √d + M ) V</div>
+        <p>The dot product <code>Q·K</code> scores how relevant each earlier token is; dividing by √d (d = 64 per head) keeps the scores from growing with dimension; softmax turns scores into weights that sum to 1; and the output is the weighted average of the values.</p>
+        <p><strong>M is the causal mask</strong>: −∞ wherever a position would look at the future, so its weight becomes 0. Click a token to see what it can attend to. Predicting the merchant after <code>AMT_3</code>, the model can use the amount, and every earlier transaction, but not the category that comes after.</p>
+        <p class="mute small"><strong>Multi-head:</strong> 8 heads each run attention in parallel on 64-number slices, so one head can track "same merchant as before" while another tracks time of day. Their outputs are concatenated and mixed.</p>
+      </div>
+      <div class="demo">
+        <h3>Causal mask for one transaction</h3>
+        <div class="mask" id="mask" role="group" aria-label="Causal attention mask"></div>
+        <p class="small mute" style="margin:10px 0 0" id="masknote"></p>
+      </div>
+    </div>
+
+    <div class="grid3" style="margin-top:32px">
+      <div>
+        <h3>2 · Grouped-query attention</h3>
+        <p>8 query heads but only 2 key/value heads: each K/V head is shared by 4 query heads. Keys and values are what must be cached when generating, so this cuts that memory 4×, and shrinks the K and V projections from 512×512 to 512×128, with little loss in quality.</p>
+      </div>
+      <div>
+        <h3>3 · RoPE: rotary positions</h3>
+        <p>Attention by itself ignores order. RoPE rotates each query and key, two numbers at a time, by an angle proportional to its position. The dot product of two rotated vectors then depends on how far apart they are, not where they are, so "13 tokens ago" (the same field in the previous transaction) means the same thing everywhere in the sequence.</p>
+        <div class="eq">angle = position × base^(−2i/d),  base = 500,000</div>
+      </div>
+      <div>
+        <h3>4 · SwiGLU feed-forward</h3>
+        <p>After attention mixes information across positions, a feed-forward network transforms each position on its own. SwiGLU uses a gate: one projection decides how much of another passes through.</p>
+        <div class="eq">FFN(x) = W₂ ( SiLU(W₁x) ⊙ W₃x )
+SiLU(z) = z · sigmoid(z)</div>
+        <p class="mute small">Three 512×1,408 matrices instead of GPT-2's two 512×2,048: about the same parameters, usually better results.</p>
+      </div>
+      <div>
+        <h3>5 · RMSNorm and residuals</h3>
+        <p>Before each sub-layer, activations are rescaled to unit size so they don't explode or vanish over 8 layers:</p>
+        <div class="eq">RMSNorm(x) = x / √(mean(x²) + ε) · g</div>
+        <p>Simpler than LayerNorm: no mean subtraction, no bias. Residual connections (<code>x + f(x)</code>) let gradients flow straight back through all layers.</p>
+      </div>
+      <div>
+        <h3>6 · No dropout, untied embeddings</h3>
+        <p>Modern pretraining sees each sequence about once, so overfitting is not the main risk and dropout is off. The input embedding table and the output projection are separate matrices (untied), costing 3.2M extra parameters.</p>
+      </div>
+      <div>
+        <h3>Where the 29M parameters live</h3>
+        <div class="scroll"><table class="small"><tbody id="ptab"></tbody></table></div>
+        <p class="mute small">For scale: GPT-2 small 124M, Llama 3 8B, GPT-3 175B.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="training">
+  <div class="wrap">
+    <h2>Training: guess the next token, measure the surprise, nudge the weights</h2>
+    <div class="two">
+      <div>
+        <h3>Cross-entropy loss</h3>
+        <p>At each position the model outputs a probability for every token in the vocabulary. The loss is how surprised it was by the token that actually came next:</p>
+        <div class="eq">loss = − log p(true next token)</div>
+        <p>averaged over every position in the batch. A confident correct guess costs almost nothing; a confident wrong one costs a lot. Drag the slider:</p>
+        <label for="pslider" class="small mute">Probability the model gave the true token: <strong id="pval"></strong></label>
+        <input type="range" id="pslider" min="1" max="999" value="118">
+        <p><span class="big" id="lval"></span><span class="mute small" id="lnote"></span></p>
+        <ul>
+          <li><strong>Uniform guessing</strong> over 6,251 tokens: p = 1/6,251, loss = ln 6,251 ≈ <strong>8.74</strong>.</li>
+          <li><strong>Perplexity</strong> = e<sup>loss</sup>, the "effective number of equally likely choices". The finished Mac run reaches validation loss 0.48 → perplexity 1.62: on average it hesitates between fewer than two options. Its top guess is the actual next token 85% of the time.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Loss on the Mac run so far</h3>
+        <svg id="chart" height="300" role="img" aria-label="Training and validation loss falling from about 7 to about 0.5 over 3,000 steps"></svg>
+        <p class="mute small">Full Mac run, 3,000 steps in 6.7 hours, 12 December 2026. Black: training loss on one batch (noisy). Red: validation loss on 32 held-out windows. The training number is one noisy batch; validation averages 32 windows. Why validation sits a little below training is a good question to ask the class.</p>
+      </div>
+    </div>
+
+    <div class="grid3" style="margin-top:28px">
+      <div>
+        <h3>Optimiser: AdamW</h3>
+        <p>Gradient descent with two running averages per weight: of the gradient (momentum, β₁ = 0.9) and of its square (β₂ = 0.95), so each weight gets its own step size. "W" means weight decay (0.077) is applied directly, gently pulling weights toward zero.</p>
+        <p class="mute small">Gradients are clipped so their total norm is at most 1.0, which stops one bad batch from wrecking training.</p>
+      </div>
+      <div>
+        <h3>Learning-rate schedule</h3>
+        <svg id="lr" height="150" role="img" aria-label="Learning rate rising over 10 steps to 0.0002 then decaying along a cosine to 0.0000065 at step 3000"></svg>
+        <p class="small">Warm up from 0 to 2×10⁻⁴ over 10 steps (early gradients are wild), then cosine decay to 6.5×10⁻⁶ by step 3,000: big steps early, fine adjustment late.</p>
+      </div>
+      <div>
+        <h3>Batch and compute</h3>
+        <p>Each step uses 16 windows × 4,096 tokens = 65,536 tokens. The Mac fits only 2 windows in memory at once, so it runs 8 "micro-batches" and adds their gradients before updating (<strong>gradient accumulation</strong>): same maths, more time.</p>
+        <div class="eq">3,000 steps × 65,536 = 197M tokens
+≈ 0.75 pass over the training set
+compute ≈ 6 × params × tokens
+        ≈ 6 × 29M × 197M ≈ 3.4 × 10¹⁶ FLOPs</div>
+        <p class="mute small">The Mac sustains about 8,200 tokens/s, roughly 1.4 trillion useful operations per second: 8 s per step, about 7 hours in all.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band steel" id="learned">
+  <div class="wrap">
+    <h2>What it learned: fixed facts are easy, merchants and amounts are hard</h2>
+    <p>Measured on 6 validation windows (about 1,660 transactions) using the step-1,000 checkpoint of the Mac run, on the CPU. For each field: how often the model's top guess is right, compared with two dumb baselines that need no neural network.</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Field</th><th class="n">Model top-1</th><th class="n">Top-5</th><th class="n">Loss</th><th class="n">"Same as last"</th><th class="n">"Most common"</th><th>Model vs best baseline</th></tr></thead>
+      <tbody id="ltab"></tbody>
+    </table></div>
+    <p class="mute small" style="margin-top:8px">"Same as last": copy this field from the previous transaction. "Most common": always guess the most frequent value in these windows (a slightly optimistic baseline, since it peeks at the test data). Black bar: model top-1; red tick: best baseline.</p>
+    <div class="two" style="margin-top:20px">
+      <div>
+        <h3>Reading the table</h3>
+        <ul>
+          <li><strong>Card, customer, month, state, ZIP</strong> barely change within a history. The model learned to copy them from 13 tokens back, which is what RoPE's relative positions make easy.</li>
+          <li><strong>Category and MCC</strong> score 96% and 88% because they come <em>after</em> the merchant token: once it knows the merchant, the category is nearly determined. Order of fields matters.</li>
+          <li><strong>Merchant, amount, hour and day</strong> are the genuinely hard predictions: where will this person shop next, for how much, and when? Here the model beats the baselines by only a few points at step 1,000. Still, the merchant top-5 of 24% is about 100 times the 0.25% that five random guesses would get.</li>
+          <li>Most of the remaining loss (0.72 average) comes from merchant (5.4), hour (1.8), day (1.5) and amount (1.3).</li>
+        </ul>
+      </div>
+      <div>
+        <h3>One real prediction, token by token</h3>
+        <p class="small">A customer's 41st transaction in a validation window. Grey: the model's top-3 guesses with probabilities; black: the guess that was right.</p>
+        <div class="pred" id="pred"></div>
+        <p class="mute small" style="margin-top:8px">Note the ZIP3 → state step: the model is 98% sure ZIP3_809 means Colorado (it does, in real life), but this synthetic row says New Jersey. Synthetic data has quirks.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="embed">
+  <div class="wrap two">
+    <div>
+      <h2>Embeddings: the last token's 512 numbers summarise the history</h2>
+      <p>To use the model for fraud we freeze it (no more training) and run a transaction through it. Because attention is causal, the hidden state at the <strong>last</strong> position is the only one that has seen every token. Those 512 numbers are the embedding (notebook 04, <code>pooling="last_token"</code>). The alternative, mean pooling, averages all positions.</p>
+      <p>A neat consequence of causal attention: padding added <em>after</em> the real tokens cannot change the earlier positions. So on the Mac we pad to 16 tokens instead of 128 and get identical embeddings about 10× faster.</p>
+      <p>Notebook 04 then projects the 512-dimensional embeddings down to 2D with <strong>UMAP</strong> for a picture, and saves them for notebook 05: about 5,300 transactions per second on the Mac.</p>
+    </div>
+    <div>
+      <h3>Important limitation</h3>
+      <p class="note">Notebook 04 embeds each test transaction <strong>on its own</strong>: <code>&lt;bos&gt;</code> plus 12 tokens, with no history before it. The model was trained to use up to 315 transactions of context, and this throws that away. The embedding then mostly re-describes the one transaction, which the raw columns already do.</p>
+      <p>A better design embeds each transaction with the customer's <em>preceding</em> transactions as context, using only the past so nothing leaks from the future. That is the most valuable experiment on this page; see the exercises.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band steel" id="fraud">
+  <div class="wrap">
+    <h2>Does pretraining help catch fraud? This benchmark can't tell, and finding that out was the lesson</h2>
+    <p>Notebook 05 trains <strong>XGBoost</strong> three ways and scores each on the held-out test months, with embeddings from three models: NVIDIA's shipped (copying) model and two Mac runs with the same config and seed, the second with the vocabulary fix. Raw features don't use the model, so they score the same every time. Each bar is the mean over 10 XGBoost seeds: a single seed, as the notebook uses, can mislead badly. Even 10 seeds isn't enough here, as the note below explains.</p>
+    <div class="two">
+      <div>
+        <h3>Average precision (the number that matters at 0.12% fraud)</h3>
+        <p class="small" style="margin:0 0 10px"><span style="color:var(--mute);font-weight:600">■ NVIDIA shipped model</span> &nbsp; <span class="red" style="font-weight:600">■ Mac run 1</span> &nbsp; <span style="font-weight:600">■ Mac run 2 (fixed vocab)</span></p>
+        <div class="bars" id="ap"></div>
+        <h3>ROC AUC (looks great for everyone)</h3>
+        <div class="bars" id="auc"></div>
+        <p class="mute small" style="margin-top:12px">Grey: NVIDIA's shipped model (bug 1 below). Red and black: two Mac runs trained with the shift. Notebook 05's single seed made run 1 look like a win (combined AP 0.139 against raw 0.059), but that baseline seed was unlucky: over 10 seeds raw features average 0.114. That looked like "embeddings hurt", but three more checks showed the benchmark itself can't rank features. Its test sample kept only 112 of 2,724 test frauds. Scored on every fraud, AP still swings ±0.03 with tree count. Most of the raw baseline's strength is memorized user and merchant IDs, and even clearly useful history features (amount vs the card's recent average) don't reliably help. One thing held up in every check: correct pretraining makes the embeddings themselves more predictive (embeddings-only 0.072 for run 1 vs 0.016 for the shipped model).</p>
+      </div>
+      <div>
+        <h3>XGBoost in one paragraph</h3>
+        <p>Gradient-boosted decision trees: start with a constant guess, fit a small tree to the mistakes, add it, fit another tree to the remaining mistakes, and so on for hundreds of rounds. Strong on tables, handles mixed features, and needs no scaling. It is the industry default for fraud, so it is the right baseline to beat.</p>
+        <h3>Why two metrics give such different pictures</h3>
+        <p><strong>ROC AUC</strong> = probability that a random fraud is ranked above a random legitimate transaction. With about 820 legitimate rows per fraud, a model can rank 99% of legitimate rows below a typical fraud and still bury it among thousands of false alarms.</p>
+        <p><strong>Average precision</strong> averages "of what I flag, how much is really fraud?" across all thresholds. It is what an investigations team feels. A random guess scores AUC 0.5 but AP only 0.0012, so raw features' 0.114 (10-seed mean) is about 95× better than chance, though still far from perfect.</p>
+        <p class="note small">Worked example, made-up numbers: 1,000,000 transactions, 1,200 fraud. Flag the top 5,000. If 600 of them are fraud, precision is 12% and recall is 50%: an analyst wades through 7 false alarms for each catch, even though AUC might read 0.98.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="bugs">
+  <div class="wrap">
+    <h2>Two real bugs, found while porting, and what they teach</h2>
+    <div class="two">
+      <div>
+        <h3>Bug 1 · Labels not shifted: the shipped model learned to copy</h3>
+        <p>A next-token model needs the targets to be the inputs <strong>shifted left by one</strong>. Hugging Face models do that shift inside their loss. This repo's data code sets <code>labels = input_ids</code>, expecting a shift later, but NeMo's <code>MaskedCrossEntropy</code> doesn't shift either.</p>
+        <p>So at every position the "right answer" is the token the model is already looking at, which it can see. It learns to copy. Measured on the same 6 validation windows, NVIDIA's shipped checkpoint:</p>
+        <ul>
+          <li>top guess equals the <em>current</em> token: <strong class="red">100%</strong> of positions, in every field;</li>
+          <li>actual next-token loss about <strong>24</strong>, far worse than uniform guessing (8.74), because it is confidently wrong;</li>
+          <li>our finished Mac model, trained with the shift: loss <strong>0.52</strong>, top guess right <strong>85%</strong> of the time.</li>
+        </ul>
+        <p>On notebook 05's single seed its embeddings seemed to help XGBoost, because they still describe the current transaction, so nobody noticed. Retrained with the shift, next-token accuracy went from 0.8% to 85%, and the embeddings on their own became several times more predictive of fraud. The downstream benchmark, though, turned out too noisy to show whether that adds anything to the raw columns. <strong>Lesson: a downstream metric can look fine while the pretraining task is broken. Test the pretraining task directly.</strong></p>
+      </div>
+      <div class="demo">
+        <h3>See the difference</h3>
+        <div class="picker" role="group" aria-label="Label alignment">
+          <button id="b-ok" aria-pressed="true">Correct: shifted</button>
+          <button id="b-bug" aria-pressed="false">Bug: not shifted</button>
+        </div>
+        <div class="scroll"><div class="shift" id="shift"></div></div>
+        <p class="small" id="shiftnote" style="margin:12px 0 0"></p>
+        <div class="eq" style="margin-top:12px">logits = model(input_ids)
+loss = cross_entropy(logits[:, :-1],   # predictions 0..n-2
+                     input_ids[:, 1:])  # targets     1..n-1</div>
+      </div>
+    </div>
+    <div class="two" style="margin-top:32px">
+      <div>
+        <h3>Bug 2 · Two tokens share one id: December looks like card 0</h3>
+        <p>The vocabulary is assembled by giving each field a block of ids starting at an offset. Within a block, a token's id is offset + its value. For every field but one, values start at 0. Months start at <strong>1</strong>, so the month block runs from offset+1 to offset+12 while only 12 slots were reserved. <code>MONTH_12</code> spills into the first slot of the next block, which is <code>CARD_0</code>: both are id 2179.</p>
+        <p>The model can partly tell them apart by position (the month slot comes just before the card slot), but its embedding for id 2179 has to serve both meanings, and the vocabulary is really 6,250 ids, not 6,251. A classic off-by-one, invisible unless you check that the vocabulary is one-to-one.</p>
+        <p class="mute small">Now fixed by numbering each field's tokens from 0, with a test. Fixing it changes token ids, so the model must be retrained: a second 7-hour run with the same seed and settings reached slightly lower validation loss (0.480 vs 0.484). Only December transactions were affected, about 1 in 12 rows, so a large effect was never likely. Both bugs are in NVIDIA's original code, not the Mac port.</p>
+      </div>
+      <div>
+        <div class="eq"># the check that catches it
+ids = list(tokenizer.vocab.values())
+assert len(ids) == len(set(ids)), "duplicate ids"
+
+# what it finds
+2179 → ['MONTH_12', 'CARD_0']</div>
+        <p><strong>Lesson for both bugs:</strong> pipelines have many silent joints (labels, vocabularies, hashes) where a mistake produces numbers, not errors. Cheap assertions at each joint (is the vocabulary one-to-one? does the model beat "copy the input"?) catch them in seconds; a 7-hour training run does not.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band black" id="mac">
+  <div class="wrap two">
+    <div>
+      <h2>Running it: NVIDIA's GPU stack, ported to a laptop</h2>
+      <p>The original needs NVIDIA GPUs: RAPIDS (cuDF for dataframes, cuML for machine learning) and NeMo for training. The Mac port swaps each piece for a CPU or Apple-GPU equivalent behind one small compatibility layer, so the same notebooks run on either.</p>
+      <div class="scroll"><table><thead><tr><th>Job</th><th>NVIDIA</th><th>Mac</th></tr></thead><tbody id="stab"></tbody></table></div>
+    </div>
+    <div>
+      <h3>Practical lessons from the port</h3>
+      <ul>
+        <li><strong>Reproduce bit-for-bit first.</strong> The merchant hash had to match the GPU's exactly, including the golden-ratio constant, or every merchant token would differ and the pretrained model would be useless.</li>
+        <li><strong>Memory, not speed, sets the batch size.</strong> Tokenizing peaks at 19 GB; training uses 15 GB at 2 windows per micro-batch, and 8 windows made the Mac swap to disk.</li>
+        <li><strong>Throughput is flat.</strong> About 8,200 tokens/s whatever the batch size or precision, so the only lever is time: 7 hours versus minutes on a GPU server.</li>
+        <li><strong>Randomness differs by hardware.</strong> XGBoost on CPU and GPU draw different random numbers, so AP varies run to run. Report several seeds, not one.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="caveats">
+  <div class="wrap">
+    <h2>Caveats worth raising in class</h2>
+    <div class="grid3">
+      <div><h3>The customer token leaks identity</h3><p>Every transaction carries <code>CUST_n</code>. The model can memorise individual customers rather than learn general behaviour, and it can't represent a customer it has never seen. In a real bank this is also a privacy question: the model's weights encode individuals.</p></div>
+      <div><h3>Context is thrown away at inference</h3><p>Trained on 315-transaction histories, used on single transactions. The comparison "embeddings vs raw features" is therefore unfair to the embeddings.</p></div>
+      <div><h3>Synthetic data, tiny model, short run</h3><p>TabFormer comes from a simulator (see the ZIP/state quirk), the model is 29M parameters, and training sees under one pass of the data. Treat every number here as a teaching demo, not a benchmark.</p></div>
+      <div><h3>One seed, one split</h3><p>Every result is a single run. AP on 0.12% positives is noisy; differences of a couple of points could be chance. Proper evaluation needs several seeds and confidence intervals.</p></div>
+      <div><h3>Fraudsters adapt</h3><p>Real fraud patterns change as defences change. A time-split test set partly captures this; a simulator captures none of the adversarial feedback loop.</p></div>
+      <div><h3>Fairness</h3><p>Location tokens (ZIP3, state) can act as proxies for protected attributes. A fraud model that flags some neighbourhoods more often needs auditing before deployment.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band steel" id="exercises">
+  <div class="wrap two">
+    <div>
+      <h2>Exercises and projects</h2>
+      <ol class="qs" id="ex"></ol>
+    </div>
+    <div>
+      <h2>Discussion questions</h2>
+      <ol class="qs" id="qs"></ol>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="glossary">
+  <div class="wrap">
+    <h2>Glossary</h2>
+    <dl class="gloss" id="gloss"></dl>
+  </div>
+</section>
+
+<section class="band black" id="reading">
+  <div class="wrap">
+    <h2>Further reading</h2>
+    <ul id="refs"></ul>
+    <p class="mute small" style="margin-top:20px">Source: NVIDIA's transaction-foundation-model example, plus a Mac port (pandas, scikit-learn and PyTorch MPS in place of RAPIDS and NeMo). Measurements on this page are from that port, 12 December 2026.</p>
+  </div>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+
+const outline=[["0–5","Hook: can a chatbot's architecture catch card fraud?"],["5–15","The foundation-model recipe; the TabFormer data; time splits and leakage"],["15–25","Tokenizer by hand: students tokenize a row; hashing and its collisions"],["25–45","Transformer: attention and the causal mask, RoPE, GQA, SwiGLU, RMSNorm"],["45–55","Training: cross-entropy, perplexity, AdamW, schedules, compute"],["55–62","What the model learned, against dumb baselines"],["62–70","Embeddings and fraud: XGBoost, AUC versus average precision"],["70–75","Two bugs and the lesson; assign exercises"]];
+$('outline').innerHTML=outline.map(o=>`<li><span class="m">${esc(o[0])}</span><span>${esc(o[1])}</span></li>`).join('');
+
+const tx=[
+  {name:"Discount store",raw:{Amount:"$134.09",Merchant:"Merchant #-727…043",MCC:"5300 (wholesale club)",Time:"Sun 06:21, Sep",Card:"0",Method:"Swipe",ZIP:"91750",State:"CA",Customer:"0"},t:"AMT_3 MERCH_667 CAT_RETAIL MCC_5300 HOUR_06 DOW_6 MONTH_09 CARD_0 CHIP_SWIPE ZIP3_917 STATE_CA CUST_0"},
+  {name:"Grocery",raw:{Amount:"$38.48",Merchant:"Merchant #3527…520",MCC:"5411 (grocery)",Time:"Sun 06:42, Sep",Card:"0",Method:"Swipe",ZIP:"91750",State:"CA",Customer:"0"},t:"AMT_1 MERCH_869 CAT_RETAIL MCC_5411 HOUR_06 DOW_6 MONTH_09 CARD_0 CHIP_SWIPE ZIP3_917 STATE_CA CUST_0"},
+  {name:"Clothing",raw:{Amount:"$120.34",Merchant:"Merchant #-341…912",MCC:"5651 (family clothing)",Time:"Mon 17:05, Sep",Card:"0",Method:"Swipe",ZIP:"91750",State:"CA",Customer:"0"},t:"AMT_3 MERCH_899 CAT_CLOTHING MCC_5651 HOUR_17 DOW_0 MONTH_09 CARD_0 CHIP_SWIPE ZIP3_917 STATE_CA CUST_0"},
+  {name:"Online",raw:{Amount:"$212.60",Merchant:"Merchant #4060…118",MCC:"5311 (department store)",Time:"Sun 06:10, Jul",Card:"0",Method:"Online",ZIP:"(none)",State:"(online)",Customer:"0"},t:"AMT_3 MERCH_949 CAT_RETAIL MCC_5311 HOUR_06 DOW_6 MONTH_07 CARD_0 CHIP_ONLINE ZIP3_000 STATE_XX CUST_0"}
+];
+const pick=$('pick'),raw=$('raw'),toks=$('toks');
+pick.innerHTML=tx.map((x,i)=>`<button id="tx${i}" data-i="${i}" aria-pressed="${i===0}">${esc(x.name)}</button>`).join('');
+const show=i=>{
+  const x=tx[i];
+  raw.innerHTML=Object.entries(x.raw).map(([k,v])=>`<div><b>${esc(k)}</b>${esc(v)}</div>`).join('');
+  toks.innerHTML=['<bos>',...x.t.split(' '),'<sep>'].map(s=>`<span class="tok${s[0]==='<'?' sp':''}${s.startsWith('CUST')?' leak':''}">${esc(s)}</span>`).join('');
+  for(const b of pick.children)b.setAttribute('aria-pressed',String(b.dataset.i==i));
+};
+pick.addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(+b.dataset.i)});
+show(0);
+
+const steps=[["Data and baseline","Download TabFormer, split by time 80/10/10, fit an XGBoost baseline on the raw columns.","1 min"],["Tokenize","Turn every row into 12 tokens, order each customer's rows by time, pack into 4,096-token windows.","2 min"],["Pretrain","Train the transformer from random weights to predict the next token.","≈ 7 h"],["Extract embeddings","Run each test transaction through the frozen model; keep the 512 numbers at the last token.","5 min"],["Detect fraud","Train XGBoost on raw features, on embeddings, and on both; compare.","30 s"]];
+$('steps').innerHTML=steps.map((s,i)=>`<li><span class="t">Notebook ${i+1}: ${esc(s[0])}</span><span>${esc(s[1])}</span><span class="time">${esc(s[2])}</span></li>`).join('');
+
+const fields=[
+  ["Amount","AMT_0…6","7","Buckets: under $10, $10–50, $50–100, $100–500, $500–1k, $1k–5k, $5k+ (refunds fall in the first)","Scale matters, cents don't"],
+  ["Merchant","MERCH_0…1999","2,000","Cleaned name, hashed into 2,000 buckets","100k merchants is too many tokens"],
+  ["Category","CAT_RETAIL…","14","MCC mapped to one of 13 industry ranges (airlines, lodging, retail…), or general","Coarse view of what was bought"],
+  ["MCC","MCC_5411…","110","Each category code seen in the data, plus an unknown","Fine view of what was bought"],
+  ["Hour","HOUR_00…23","24","Hour of day","3 a.m. purchases are unusual"],
+  ["Day","DOW_0…6","7","Day of week, Monday = 0","Weekly routines"],
+  ["Month","MONTH_01…12","12","Calendar month","Seasonality"],
+  ["Card","CARD_0…9","10","Which of the customer's cards","Customers hold several"],
+  ["Method","CHIP_SWIPE / CHIP / ONLINE","4","How the card was used, plus unknown","Online is riskier"],
+  ["Region","ZIP3_000…999","1,000","First 3 digits of ZIP; online purchases have none (000)","Location without the address"],
+  ["State","STATE_CA…","58","Merchant state or territory; XX for none","Travel, remote purchases"],
+  ["Customer","CUST_0…2999","3,000","Customer number","Identity (see caveats)"]
+];
+$('ftab').innerHTML=fields.map((f,i)=>`<tr><td>${i+1}</td><td>${esc(f[0])}</td><td><code>${esc(f[1])}</code></td><td class="n">${esc(f[2])}</td><td>${esc(f[3])}</td><td>${esc(f[4])}</td></tr>`).join('');
+
+const m=[["Layers","8 transformer blocks"],["Hidden size","512 numbers per position"],["Attention","8 query heads × 64, 2 key/value heads"],["Feed-forward","SwiGLU, 1,408 wide"],["Positions","RoPE, base 500,000"],["Normalisation","RMSNorm before each sub-layer"],["Vocabulary","6,251 tokens"],["Context","4,096 tokens"],["Parameters","29.0 million"]];
+$('mtab').innerHTML=m.map(r=>`<tr><th scope="row">${esc(r[0])}</th><td>${esc(r[1])}</td></tr>`).join('');
+
+const pt=[["Input embeddings","6,251 × 512","3.2M"],["Attention per block","Q, O 512×512; K, V 512×128","0.66M"],["SwiGLU per block","3 × 512 × 1,408","2.16M"],["8 blocks","8 × 2.82M","22.6M"],["Output layer","512 × 6,251","3.2M"],["Total","","29.0M"]];
+$('ptab').innerHTML=pt.map((r,i)=>`<tr${i===pt.length-1?' style="font-weight:600"':''}><td>${esc(r[0])}</td><td class="mute">${esc(r[1])}</td><td class="n">${esc(r[2])}</td></tr>`).join('');
+
+const mtok=['<bos>','AMT_3','MERCH_667','CAT_RETAIL','MCC_5300','HOUR_06','DOW_6','MONTH_09','CARD_0','CHIP_SWIPE','ZIP3_917','STATE_CA','CUST_0'];
+const mask=$('mask');let sel=2;
+mask.style.gridTemplateColumns=`minmax(0,7.5em) repeat(${mtok.length},minmax(0,1fr))`;
+const drawMask=()=>{
+  let h='';
+  mtok.forEach((t,i)=>{h+=`<button class="h" id="m${i}" data-i="${i}" aria-pressed="${i===sel}">${esc(t)}</button>`;mtok.forEach((_,j)=>{h+=`<div class="c${j<=i?(i===sel?' me':' on'):''}"></div>`})});
+  mask.innerHTML=h;
+  $('masknote').textContent=`Row = the position doing the looking; column = the position looked at. ${mtok[sel]} can attend to ${sel+1} token${sel?'s':''} (itself and everything before it), and uses them to predict ${sel+1<mtok.length?mtok[sel+1]:'<sep>'}. In the real model the grid is 4,096 × 4,096, so the last token sees the whole 315-transaction history.`;
+};
+mask.addEventListener('click',e=>{const b=e.target.closest('button');if(b){sel=+b.dataset.i;drawMask();$('m'+sel).focus()}});
+drawMask();
+
+const ps=$('pslider');
+const upd=()=>{const p=ps.value/1000;$('pval').textContent=p.toFixed(3);$('lval').textContent=(-Math.log(p)).toFixed(2);$('lnote').textContent=p<.002?'  about uniform guessing':p<.2?'  e.g. the model gave AMT_2 0.118 in the real example below: loss 2.14':p>.95?'  near certain: almost free':''};
+ps.addEventListener('input',upd);upd();
+
+const tr=[[10,7.097],[50,5.165],[100,3.076],[150,1.981],[200,2.239],[250,2.0],[300,1.928],[350,1.859],[400,1.347],[450,1.527],[500,1.374],[550,1.307],[600,1.247],[650,1.145],[700,1.081],[750,1.077],[800,.972],[850,.988],[900,.914],[950,.970],[1000,.938],[1050,.716],[1100,.750],[1150,.889],[1200,.748],[1250,.806],[1300,.852],[1350,.765],[1400,.618],[1450,.704],[1500,.739],[1550,.619],[1600,.601],[1650,.706],[1700,.571],[1750,.608],[1800,.676],[1850,.673],[1900,.594],[1950,.642],[2000,.589],[2050,.650],[2100,.630],[2150,.504],[2200,.569],[2250,.594],[2300,.598],[2350,.625],[2400,.565],[2450,.513],[2500,.618],[2550,.574],[2600,.550],[2650,.557],[2700,.624],[2750,.500],[2800,.529],[2850,.581],[2900,.621],[2950,.549],[3000,.571]];
+const va=[[250,1.579],[500,1.083],[750,.860],[1000,.716],[1250,.647],[1500,.591],[1750,.546],[2000,.518],[2250,.505],[2500,.492],[2750,.486],[3000,.484]];
+const svg=$('chart');
+const draw=()=>{
+  const W=svg.clientWidth||600,H=300,l=40,r=12,t=14,b=34,X=s=>l+(W-l-r)*s/3000,Y=v=>t+(H-t-b)*(1-v/9);
+  const path=d=>d.map((p,i)=>`${i?'L':'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('');
+  let g='';
+  for(const v of [0,2,4,6,8])g+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end" font-size="13" fill="var(--mute)">${v}</text>`;
+  for(const s of [0,1000,2000,3000])g+=`<text x="${X(s)}" y="${H-12}" text-anchor="${s===0?'start':s===3000?'end':'middle'}" font-size="13" fill="var(--mute)">${s===0?'step 0':s.toLocaleString()}</text>`;
+  g+=`<line x1="${l}" x2="${W-r}" y1="${Y(8.74)}" y2="${Y(8.74)}" stroke="var(--mute)" stroke-dasharray="4 4"/><text x="${W-r}" y="${Y(8.74)-6}" text-anchor="end" font-size="13" fill="var(--mute)">uniform guessing, 8.74</text>`;
+  g+=`<path d="${path(tr)}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  g+=`<path d="${path(va)}" fill="none" stroke="var(--red)" stroke-width="3"/>`+va.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="4" fill="var(--red)"/>`).join('');
+  g+=`<text x="${X(3000)}" y="${Y(.484)-14}" text-anchor="end" font-size="13" font-weight="600" fill="var(--red)">val 0.48</text>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
+};
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+const lrs=$('lr');
+const drawLr=()=>{
+  const W=lrs.clientWidth||300,H=150,l=8,r=8,t=10,b=24,X=s=>l+(W-l-r)*s/3000,Y=v=>t+(H-t-b)*(1-v/2.1e-4);
+  const lr=s=>s<10?2e-4*s/10:6.5e-6+.5*(2e-4-6.5e-6)*(1+Math.cos(Math.PI*(s-10)/2990));
+  let d='';for(let s=0;s<=3000;s+=25)d+=`${s?'L':'M'}${X(s).toFixed(1)},${Y(lr(s)).toFixed(1)}`;
+  lrs.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  lrs.innerHTML=`<line x1="${l}" x2="${W-r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/><path d="${d}" fill="none" stroke="var(--red)" stroke-width="2.5"/><text x="${l}" y="${H-6}" font-size="13" fill="var(--mute)">step 0</text><text x="${W-r}" y="${H-6}" text-anchor="end" font-size="13" fill="var(--mute)">3,000</text><text x="${l+6}" y="${t+10}" font-size="13" fill="var(--mute)">2×10⁻⁴</text>`;
+};
+const ro2=new ResizeObserver(drawLr);ro2.observe(lrs);
+
+const L=[["Card",.994,.999,.019,1.0,.465],["Customer",.998,.999,.576,1.0,1.0],["Month",.955,.997,.181,.959,.126],["State",.974,.999,.136,.844,.881],["Method",.978,1.0,.099,.832,.483],["Category",.957,.998,.263,.42,.526],["ZIP3",.898,.939,.583,.809,.819],["MCC",.875,.981,.366,.161,.2],["Hour",.525,.756,1.826,.322,.469],["Day",.395,.951,1.512,.358,.159],["Amount",.38,1.0,1.301,.295,.36],["Merchant",.132,.243,5.434,.118,.098]];
+const pc=v=>(v*100).toFixed(v>=.995&&v<1?1:0)+'%';
+$('ltab').innerHTML=L.map(r=>{const bb=Math.max(r[4],r[5]);return `<tr><td>${esc(r[0])}</td><td class="n"><strong>${pc(r[1])}</strong></td><td class="n">${pc(r[2])}</td><td class="n">${r[3].toFixed(2)}</td><td class="n">${pc(r[4])}</td><td class="n">${pc(r[5])}</td><td><div class="fbar" aria-label="model ${pc(r[1])}, best baseline ${pc(bb)}"><i style="width:${r[1]*100}%"></i><b style="left:calc(${bb*100}% - 1px)"></b></div></td></tr>`}).join('');
+
+const ex=[["<sep>","AMT_2",[["AMT_1",.409],["AMT_3",.368],["AMT_2",.118]]],["AMT_2","MERCH_2",[["MERCH_497",.059],["MERCH_147",.047],["MERCH_770",.042]]],["MERCH_2","CAT_RETAIL",[["CAT_RETAIL",.687],["CAT_MISC_STORES",.15],["CAT_BUSINESS",.129]]],["CAT_RETAIL","MCC_5300",[["MCC_5300",.566],["MCC_5310",.181],["MCC_5411",.176]]],["MCC_5300","HOUR_06",[["HOUR_06",.533],["HOUR_13",.096],["HOUR_07",.066]]],["HOUR_06","DOW_1",[["DOW_0",.464],["DOW_6",.269],["DOW_1",.162]]],["DOW_1","MONTH_07",[["MONTH_07",.977],["MONTH_08",.022],["MONTH_06",0]]],["MONTH_07","CARD_0",[["CARD_0",1],["MONTH_01",0],["CARD_2",0]]],["CARD_0","CHIP_CHIP",[["CHIP_CHIP",.943],["CHIP_SWIPE",.055],["CHIP_ONLINE",.001]]],["CHIP_CHIP","ZIP3_809",[["ZIP3_801",.044],["ZIP3_802",.027],["ZIP3_891",.027]]],["ZIP3_809","STATE_NJ",[["STATE_CO",.98],["STATE_NJ",.009],["STATE_NV",.002]]],["STATE_NJ","CUST_0",[["CUST_0",.338],["CARD_0",.005],["STATE_IL",.003]]],["CUST_0","<sep>",[["<sep>",1],["<eos>",0],["DOW_3",0]]]];
+$('pred').innerHTML=`<div class="r head"><span>Just read</span><span>Actually next</span><span>Model's top 3</span></div>`+ex.map(e=>`<div class="r"><code>${esc(e[0])}</code><code>${esc(e[1])}</code><span class="g">${e[2].map(g=>`<span class="${g[0]===e[1]?'hit':''}">${esc(g[0])} ${g[1]>=.995?'1.00':g[1]<.001?'<.001':g[1].toFixed(3)}</span>`).join('')}</span></div>`).join('');
+
+const res=[["Raw features",[.987,.114],[.987,.114],[.987,.114]],["Embeddings only",[.882,.015],[.952,.034],[.939,.021]],["Raw + embeddings",[.989,.078],[.986,.060],[.982,.046]]];
+const one=(v,max,cls,fmt)=>{const w=Math.max(2,v/max*100);return `<div class="track" style="height:24px"><div class="fill${cls}${w<18?' lo':''}" style="width:${w}%">${fmt(v)}</div></div>`};
+const bars=(id,k,max,fmt)=>{$(id).innerHTML=res.map(r=>`<div class="bar"><span>${esc(r[0])}</span><div style="display:grid;gap:4px">${one(r[1][k],max,' gr',fmt)}${one(r[2][k],max,' hot',fmt)}${one(r[3][k],max,'',fmt)}</div></div>`).join('')};
+bars('ap',1,.15,v=>v.toFixed(3));
+bars('auc',0,1,v=>v.toFixed(3));
+
+const seq=['AMT_3','MERCH_667','CAT_RETAIL','MCC_5300','HOUR_06','DOW_6'];
+const sh=$('shift'),note=$('shiftnote'),bo=$('b-ok'),bb=$('b-bug');
+const row=(lbl,a,cls)=>`<div class="row"><span class="lbl">${lbl}</span>${a.map((s,i)=>`<span class="tok ${cls?cls(i):''}">${esc(s)}</span>`).join('')}</div>`;
+const setShift=ok=>{
+  sh.innerHTML=row('input',seq)+row('target',ok?[...seq.slice(1),'MONTH_09']:seq,()=>ok?'':'same');
+  note.textContent=ok?'Each position must predict the token that follows it: after AMT_3 comes MERCH_667. The model has to learn which merchants follow which purchases.':'Each target equals its own input, which the model can already see. The easiest solution is to copy it: training loss falls to nearly zero and nothing is learned about what comes next.';
+  bo.setAttribute('aria-pressed',String(ok));bb.setAttribute('aria-pressed',String(!ok));
+};
+bo.addEventListener('click',()=>setShift(true));bb.addEventListener('click',()=>setShift(false));
+setShift(true);
+
+const exs=[
+  "<strong>Tokenize by hand.</strong> Given five raw TabFormer rows, write out their 13-token encodings. Which information did the tokenizer throw away?",
+  "<strong>Write the two missing tests.</strong> One asserting the vocabulary is one-to-one, one asserting a trained model beats \"copy the input\" on next-token accuracy. Run them against the original code.",
+  "<strong>Fix bug 2 yourself</strong> (the reference fix numbers each field's tokens by rank), then confirm 6,251 distinct ids and compare a short training run before and after.",
+  "<strong>Embed with history.</strong> Change notebook 04 so each test transaction is embedded after the customer's previous 50 transactions (past only). Does embeddings-only AP rise above the raw baseline?",
+  "<strong>Ablate the customer token.</strong> Remove CUST_n, retrain a short run, and compare validation loss and fraud AP on customers absent from training.",
+  "<strong>Turn on time deltas.</strong> Enable the optional time-since-last-transaction token. Which field's loss improves most? (Hint: fraud bursts are fast.)",
+  "<strong>Scaling.</strong> Train 4, 8 and 16-layer versions for the same number of tokens and plot validation loss against parameters. Does it look like a power law?",
+  "<strong>Seeds.</strong> Run notebook 05 with five XGBoost seeds and report the mean and spread of AP for each feature set. Which differences survive?"
+];
+$('ex').innerHTML=exs.map(q=>`<li>${q}</li>`).join('');
+
+const qs=[
+  "Why not use GPT's text tokenizer on these rows? What would it do with \"$134.09\" or a merchant id like -7276120921?",
+  "Merchant hashing puts about 50 merchants per bucket. What does a collision cost, and how would you choose the number of buckets?",
+  "Category is predicted at 96% only because it comes after merchant. What happens if you put category first? Is field order a hyperparameter?",
+  "Adding a clearly informative feature (amount ÷ the card's recent average: 2.8× for fraud, 1.1× for legitimate) made this benchmark's score go down. List three reasons an evaluation can punish a good feature, and say how you would check each one.",
+  "The copying model had good-looking downstream results. What other ML pipelines could hide a broken objective behind a working metric?",
+  "Should a bank's model be allowed to memorise individual customers? What are the privacy risks of releasing its weights?",
+  "This model predicts transactions. Could it also generate synthetic ones? What would you need to check before using them?"
+];
+$('qs').innerHTML=qs.map(q=>`<li>${esc(q)}</li>`).join('');
+
+const gl=[["Token","The unit a language model reads and predicts; here one field of one transaction."],["Vocabulary","The fixed list of all tokens; each gets an integer id and a learned vector."],["Self-supervised","Training where the labels come from the data itself, such as the next token."],["Foundation model","A model pretrained broadly, then reused for many downstream tasks."],["Decoder-only","A transformer that only attends to earlier positions, used for next-token prediction (GPT, Llama)."],["Causal mask","The rule (−∞ scores) stopping a position from attending to later positions."],["Attention head","One parallel query/key/value attention computation on a slice of the hidden state."],["Embedding","A vector of numbers representing a token, or a whole sequence, inside the model."],["Logits","Raw scores for each vocabulary token before softmax turns them into probabilities."],["Cross-entropy","−log of the probability given to the correct answer, averaged."],["Perplexity","e to the loss: the effective number of equally likely choices."],["Gradient accumulation","Summing gradients over several small batches before one update, to mimic a large batch."],["Checkpoint","A saved copy of the model's weights at some training step."],["Leakage","When training or features see information unavailable at prediction time, inflating scores."],["Hashing trick","Mapping a huge set of categories into a fixed number of buckets with a hash function."],["ROC AUC","Probability a random positive is ranked above a random negative."],["Average precision","Precision averaged over recall levels; sensitive to rare positives."],["XGBoost","A library for gradient-boosted decision trees."],["UMAP","A method that squashes high-dimensional vectors into 2D for plotting while keeping neighbours close."]];
+$('gloss').innerHTML=gl.map(g=>`<dt>${esc(g[0])}</dt><dd>${esc(g[1])}</dd>`).join('');
+
+const refs=[["Vaswani et al., 2017","Attention Is All You Need","https://arxiv.org/abs/1706.03762"],["Padhi et al., 2021","Tabular Transformers for Modeling Multivariate Time Series (TabFormer)","https://arxiv.org/abs/2011.01843"],["Touvron et al., 2023","Llama: Open and Efficient Foundation Language Models","https://arxiv.org/abs/2302.13971"],["Su et al., 2021","RoFormer: rotary position embedding (RoPE)","https://arxiv.org/abs/2104.09864"],["Ainslie et al., 2023","GQA: Training Generalized Multi-Query Transformer Models","https://arxiv.org/abs/2305.13245"],["Shazeer, 2020","GLU Variants Improve Transformer (SwiGLU)","https://arxiv.org/abs/2002.05202"],["Zhang & Sennrich, 2019","Root Mean Square Layer Normalization","https://arxiv.org/abs/1910.07467"],["Loshchilov & Hutter, 2019","Decoupled Weight Decay Regularization (AdamW)","https://arxiv.org/abs/1711.05101"],["Chen & Guestrin, 2016","XGBoost: A Scalable Tree Boosting System","https://arxiv.org/abs/1603.02754"],["Kaplan et al., 2020","Scaling Laws for Neural Language Models","https://arxiv.org/abs/2001.08361"],["Karpathy","Let's build GPT: from scratch, in code (video)","https://www.youtube.com/watch?v=kCc8FmEb1nY"]];
+$('refs').innerHTML=refs.map(r=>`<li><a href="${r[2]}">${esc(r[1])}</a> <span class="mute">· ${esc(r[0])}</span></li>`).join('');
+}
+</script>
+</body>
+</html>

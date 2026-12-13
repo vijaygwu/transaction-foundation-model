@@ -12,6 +12,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+#
+# Modified from the NVIDIA original for the Apple Silicon port. See README.md.
 
 """
 Modular tokenizer pipeline for causal language modeling.
@@ -191,17 +193,28 @@ class TokenizerPipeline:
             if isinstance(next(iter(tokenizer._idx_to_token.values()), None), dict):
                 for sub_key, sub_dict in tokenizer._idx_to_token.items():
                     offset = self.vocab_offset.get(f"{tok_id}.{sub_key}", 0)
-                    for local_idx, token_str in sub_dict.items():
-                        gid = int(local_idx) + offset
+                    for rank, (_, token_str) in enumerate(
+                        sorted(sub_dict.items(), key=lambda kv: int(kv[0]))
+                    ):
+                        gid = offset + rank
                         vocab[token_str] = gid
                         id_to_token[gid] = token_str
             else:
                 offset = self.vocab_offset.get(tok_id, 0)
-                for local_idx, token_str in tokenizer._idx_to_token.items():
-                    gid = int(local_idx) + offset
+                # Number tokens by rank, not by raw value: a tokenizer whose
+                # values start above 0 (MONTH_01..12) would otherwise spill
+                # into the next tokenizer's block (MONTH_12 == CARD_0).
+                for rank, (_, token_str) in enumerate(
+                    sorted(tokenizer._idx_to_token.items(), key=lambda kv: int(kv[0]))
+                ):
+                    gid = offset + rank
                     vocab[token_str] = gid
                     id_to_token[gid] = token_str
 
+        if len(id_to_token) != len(vocab):
+            raise ValueError(
+                f"Token id collision: {len(vocab)} tokens but {len(id_to_token)} ids"
+            )
         self._vocab = vocab
         self._id_to_token = id_to_token
 

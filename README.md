@@ -1,188 +1,337 @@
-<h2><img align="center" src="https://github.com/user-attachments/assets/cbe0d62f-c856-4e0b-b3ee-6184b7c4d96f"> NVIDIA Developer Example: Build Your Own Transaction Foundation Model</h2>
+# Transaction Foundation Model on Apple Silicon
 
-Financial transaction data is one of the richest signals available in the enterprise. Every swipe, transfer, and payment encodes patterns of human behavior — from daily spending habits to subtle shifts that precede fraud. Traditional approaches rely on hand-crafted features and rules that are brittle, slow to adapt, and blind to the deep sequential structure in transaction histories. Foundation models change this equation: by pretraining on large volumes of unlabeled transaction sequences, they learn general-purpose representations of financial behavior that transfer to a wide range of downstream tasks — fraud detection, anomaly scoring, customer segmentation, and personalized financial services.
+**Train a transaction foundation model on your Mac: an Apple silicon port of
+NVIDIA's
+[developer example](https://github.com/NVIDIA-AI-Blueprints/transaction-foundation-model).**
 
-This developer example shows how to build such a model end-to-end on NVIDIA GPUs:
+It pretrains a small decoder-only transformer (~29M
+parameters) on tokenized card transactions, extracts embeddings, and tests them
+on fraud detection with XGBoost. All five notebooks run on an Apple Silicon Mac
+with no NVIDIA GPU. The same code still uses RAPIDS, CUDA and NeMo when it finds
+them.
 
-- **Custom GPU-accelerated tokenizer** — A modular, RAPIDS-powered tokenizer converts heterogeneous tabular fields (merchant category, amount, time deltas, and more) into domain-specific token sequences. The pipeline is designed to be flexible: swap or add tokenizer components to match any transaction schema.
-- **Scalable pretraining with NeMo AutoModel** — A decoder-only foundation model is trained with causal language modeling through NVIDIA NeMo AutoModel. NeMo AutoModel handles distributed training out of the box, scaling seamlessly from a single GPU to multi-node clusters, and can incorporate essentially any HuggingFace-compatible decoder architecture. This example uses Llama, but the framework is architecture-agnostic.
-- **Embedding extraction and downstream evaluation** — Learned embeddings are extracted via last-token pooling and evaluated on fraud detection with XGBoost, demonstrating clear lift over hand-crafted feature baselines.
+This repo is based on NVIDIA's code (Apache 2.0). It is not maintained by or
+affiliated with NVIDIA.
 
-![Architecture Diagram](https://raw.githubusercontent.com/NVIDIA-AI-Blueprints/transaction-foundation-model/main/assets/architecture_diagram.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.png">
+  <img src="assets/pipeline-light.png" alt="The pipeline on a Mac: transactions, tokenizer, pretraining, decoder model, embeddings, fraud detection, with the NVIDIA original's tool under each step">
+</picture>
 
-#### Software Components
+The pipeline as it runs on a Mac, with what NVIDIA's original uses for each
+step underneath. NVIDIA's own diagram is
+[below](#running-on-an-nvidia-gpu).
 
-##### NVIDIA Technology
+**Contents:** [What's different](#whats-different-from-nvidias-original) ·
+[Quickstart on a Mac](#quickstart-on-a-mac) · [Results](#results) ·
+[Running on an NVIDIA GPU](#running-on-an-nvidia-gpu) · [Repo map](#repo-map) ·
+[Known issues](#known-issues) · [Model architecture](#model-architecture) ·
+[Software](#software) · [Credits and license](#credits-and-license) ·
+[Contributing](#contributing)
 
-- **NVIDIA NeMo AutoModel** — Foundation model training and inference
-- **NVIDIA RAPIDS (cuDF, cuML)** — GPU-accelerated data processing and tokenization
+## What's different from NVIDIA's original
 
-##### 3rd Party Software
+| Change | Details |
+|---|---|
+| Runs on a Mac | pandas, NumPy and scikit-learn stand in for cuDF, CuPy and cuML; training runs on the Mac GPU (MPS); XGBoost runs on CPU |
+| Label-shift bug found | NVIDIA's shipped checkpoint copies its input instead of predicting the next token. The Mac trainer fixes this; NVIDIA's training path still has it |
+| Token id collision fixed | `MONTH_12` and `CARD_0` shared an id. Fixed, with a test |
+| Two trained models included | 3,000 steps each, about 7 hours on an M5 Pro; download them with `git lfs pull` |
+| Three extra fraud evaluations | Scripts and write-ups in [`docs/results/`](docs/results/) |
 
-- **PyTorch 2.x** — Deep learning framework
-- **HuggingFace Transformers** — Model checkpointing and loading
-- **XGBoost** — Gradient-boosted trees for fraud detection
-- **scikit-learn** — Classical ML preprocessing, metrics, and baseline utilities
-- **pandas** — CPU dataframe operations and interoperability with GPU pipelines
-- **NumPy** — Array operations used across preprocessing and inference
-- **CuPy** — GPU array operations for tokenizer and embedding workflows
-- **matplotlib** — Static visualizations
-- **seaborn** — Statistical plotting for dataset exploration
-- **plotly** — Interactive 3D embedding visualization
-- **tqdm** — Progress bars in notebook inference workflows
-- **ipywidgets** — Notebook widget support
-- **torchdata** — Stateful data loading for model training
+Details on both bugs are under [Known issues](#known-issues).
 
-> **Third-Party Software Notice**
-> This project will download and install additional third-party open source software projects.
-> Please review the license terms of these open source projects before use.
+## Quickstart on a Mac
 
-## Table of Contents
+### Setup (once)
 
-- [Quickstart](#quickstart)
-  - [Notebooks](#notebooks)
-- [Deployment](#deployment)
-  - [Prerequisites](#prerequisites)
-  - [Steps](#steps)
-- [Customization](#customization)
-- [Model Architecture](#model-architecture)
-- [License](#license)
-- [Terms of Use](#terms-of-use)
+```bash
+brew install uv git-lfs libomp      # libomp is required by XGBoost on macOS
+git lfs install && git lfs pull      # the three trained models (~290 MB)
+uv venv --python 3.11 .venv
+uv pip install --python .venv/bin/python -r requirements-mac.txt
+.venv/bin/jupyter notebook           # or run headless with papermill, below
+```
 
----
+### Run the notebooks in order
 
-### Quickstart
+```bash
+mkdir -p notebook_output
+for nb in 01_dataset_baseline 02_seq_preproc_tokenization 03_foundation_model_training \
+          04_inference_embedding_extraction 05_xgboost_fraud_detection; do
+  .venv/bin/python -m papermill $nb.ipynb notebook_output/$nb.ipynb --cwd .
+done
+```
 
-#### Notebooks
+| # | Notebook | What it does | Time | Peak memory |
+|---|---|---|---|---|
+| 1 | `01_dataset_baseline.ipynb` | Loads the TabFormer data, splits it by date, trains an XGBoost baseline | ~1 min | ~12 GB |
+| 2 | `02_seq_preproc_tokenization.ipynb` | Builds the tokenizer and the tokenized training text | ~2 min | ~19 GB |
+| 3 | `03_foundation_model_training.ipynb` | Runs a 30-step training demo and checks the model isn't copying its input | ~5 min | ~15 GB |
+| 4 | `04_inference_embedding_extraction.ipynb` | Extracts 512-dimensional embeddings for ~1.2M transactions | ~5 min | |
+| 5 | `05_xgboost_fraud_detection.ipynb` | Compares XGBoost on raw features, embeddings, and both | ~1–2 min | ~7 GB |
 
-| # | Notebook | Description |
-|---|----------|-------------|
-| 1 | `01_dataset_baseline.ipynb` | Load the TabFormer financial transaction dataset, create temporal train/val/test splits, and train a GPU-accelerated XGBoost baseline for fraud detection. |
-| 2 | `02_seq_preproc_tokenization.ipynb` | Build a custom GPU-accelerated tokenizer pipeline that converts transaction records into domain-specific token sequences. |
-| 3 | `03_foundation_model_training.ipynb` | Pretrain a decoder-only foundation model (\~29M parameters) on tokenized transaction sequences using NeMo AutoModel with causal language modeling. |
-| 4 | `04_inference_embedding_extraction.ipynb` | Load the pretrained model, run GPU inference, extract 512-dimensional embeddings via last-token pooling, and visualize with UMAP. |
-| 5 | `05_xgboost_fraud_detection.ipynb` | Compare XGBoost fraud detection using raw features, foundation model embeddings, and combined features. |
+Times were measured on an M5 Pro with 48 GB. Notebook 01 downloads the
+TabFormer data (~280 MB compressed, 2.35 GB unpacked) the first time.
 
-1. Pull and launch the [NeMo Framework container](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/nemo) (25.09.01+) with GPU access and port mapping:
-   ```bash
-   docker run --gpus all --rm -it \
-     -v $(pwd):/workspace \
-     --shm-size=8g \
-     -p 8888:8888 \
-     --ulimit memlock=-1 \
-     nvcr.io/nvidia/nemo:25.09.01
-   ```
-   - `--shm-size=8g` — increases shared memory to prevent DataLoader crashes under PyTorch multi-process loading
-   - `-p 8888:8888` — publishes the Jupyter port to the host browser
-   - `--ulimit memlock=-1` — removes the locked-memory limit required by some CUDA operations
-2. Inside the container, install Git LFS, fetch the checkpoint artifacts, and start Jupyter:
-   ```bash
-   git config --global --add safe.directory /workspace
-   apt-get update && apt-get install -y git-lfs
-   git lfs install
-   git lfs pull
-   jupyter notebook --ip=0.0.0.0 --port=8888 --no-browser --allow-root
-   ```
-   > **Note:** The `safe.directory` line is required because the repository is bind-mounted from the host, which causes a Git ownership mismatch inside the container. Without it, `git lfs pull` will fail.
+### Train a full model
 
-   Each notebook installs its own dependencies (e.g. `%pip install xgboost ...`) so a separate `requirements.txt` is not needed.
+A full run is 3,000 steps × 16 sequences × 4,096 tokens, about 0.75 of a pass
+over the training data. It takes about **7 hours** at about 8k tokens/s:
 
-   Open `http://localhost:8888/?token=...` in your browser.
-3. Run `01_dataset_baseline.ipynb` to download the dataset and establish an XGBoost baseline.
-4. Continue through notebooks 02\–05 sequentially.
+```bash
+.venv/bin/python scripts/train_decoder_model_mac.py -c configs/pretrain_financial_decoder.yaml \
+  --dataset.data_path data/decoder_corpus/train_corpus.txt \
+  --validation_dataset.data_path data/decoder_corpus/val_corpus.txt \
+  --step_scheduler.max_steps 3000 --step_scheduler.val_every_steps 250 \
+  --step_scheduler.ckpt_every_steps 500 --val_batches 32 --log_every 10 \
+  --output_dir models/my-decoder
+```
 
-**Pre-trained Model Checkpoint (required for notebooks 04\–05)**
+Then re-run notebooks 04 and 05 with `TFM_MODEL_DIR=models/my-decoder` set
+in the environment. Notebook 04 re-extracts embeddings whenever the model
+differs from the one that made the cached ones.
 
-Notebooks 04 and 05 load the pre-trained checkpoint from `models/decoder-foundation-model/`. This checkpoint (\~56 MB) is tracked with Git LFS and was trained for \~3,000 steps on 8× A100 GPUs. You **must** run `git lfs pull` (step 2 above) to download it.
+### Trained models in this repo
 
-Notebook 03 runs a short 30-step demo to illustrate the training pipeline; its output is saved to a separate directory (`models/decoder-demo/`) and is **not** used by notebooks 04\–05. Whether you run notebook 03 or skip it, the pre-trained checkpoint from Git LFS is what notebooks 04 and 05 expect.
+You can skip training. `git lfs pull` downloads three models:
 
----
+| Folder | What it is | Token ids |
+|---|---|---|
+| `models/decoder-mac-3k-fixed/` | Mac run 2, the one to use (116 MB) | Current |
+| `models/decoder-mac-3k/` | Mac run 1, kept so the results can be reproduced (116 MB) | Old; see [Known issues](#known-issues) |
+| `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (56 MB) | Old |
 
-### Deployment
+To use run 2 in notebooks 04 and 05, set
+`TFM_MODEL_DIR=models/decoder-mac-3k-fixed`.
 
-#### Prerequisites
+Both Mac models were trained only on IBM's synthetic TabFormer transactions.
+They are for learning and experiments, not for scoring real transactions.
 
-| Component | Requirement |
-|-----------|-------------|
-| GPU | 1× NVIDIA A100 (80 GB) or H100 |
-| System RAM | 32 GB |
-| OS | Ubuntu 22.04+ |
-| CUDA | CUDA 12 (provided via the NeMo Framework container) |
-| Container | [NeMo Framework](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/nemo) 25.09.01+ |
-| Python | 3.10+ |
+## Results
 
-#### Steps
+Both Mac runs used the same config and seed. Run 2 is run 1 plus the token id
+fix.
 
-1. Pull the NeMo container:
-   ```bash
-   docker pull nvcr.io/nvidia/nemo:25.09.01
-   ```
-2. Launch with GPU access, mount this repository, and publish the Jupyter port:
-   ```bash
-   docker run --gpus all --rm -it \
-     -v $(pwd):/workspace \
-     --shm-size=8g \
-     -p 8888:8888 \
-     --ulimit memlock=-1 \
-     nvcr.io/nvidia/nemo:25.09.01
-   ```
-   > **Remote host**: If running on a remote machine, add SSH port forwarding (`ssh -L 8888:localhost:8888 user@host`) so Jupyter is reachable from your local browser.
-3. Install Git LFS and pull the pre-trained checkpoint:
-   ```bash
-   git config --global --add safe.directory /workspace
-   apt-get update && apt-get install -y git-lfs
-   git lfs install
-   git lfs pull
-   ```
-   > **Note:** The `safe.directory` line is needed because bind-mounting the repo causes a Git ownership mismatch inside the container.
+| | Shipped (NVIDIA) | Mac run 1 (old ids) | Mac run 2 (fixed ids) |
+|---|---|---|---|
+| Validation loss | — (copies input) | 0.4837 | 0.4803 |
+| Next-token accuracy | 0.008 | 0.851 | 0.854 |
+| Fraud AP, embeddings only, notebook 05's XGBoost settings | 0.015 ± 0.002 | 0.034 ± 0.008 | 0.021 ± 0.001 |
+| Fraud AP, embeddings only, tuned XGBoost settings | 0.016 ± 0.002 | 0.072 ± 0.005 | 0.029 ± 0.004 |
 
-   Each notebook installs its own dependencies inline, so no separate `requirements.txt` is needed.
-4. Start Jupyter inside the container:
-   ```bash
-   jupyter notebook --ip=0.0.0.0 --port=8888 --no-browser --allow-root
-   ```
-   Open the URL printed in the terminal (e.g. `http://localhost:8888/?token=...`) in your browser.
-5. Run notebooks 01\–05 sequentially. Notebooks 04 and 05 require the pre-trained checkpoint downloaded by `git lfs pull` in step 3 (see [Pre-trained Model Checkpoint](#quickstart) above).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/results-dark.png">
+  <img src="assets/results-light.png" alt="Next-token accuracy and embeddings-only fraud average precision for the shipped model and both Mac runs">
+</picture>
 
----
+How to read the table and chart:
 
-### Customization
+- **Next-token accuracy** is how often the model's top guess for the next token
+  is right, on held-out validation sequences.
+- **Fraud AP** is average precision: the area under the precision-recall curve,
+  from 0 to 1, higher is better. A model that guesses at random scores about
+  0.001 here, the share of test transactions that are fraud.
+- Both AP rows train XGBoost on the embeddings alone and score the 100k test
+  sample (112 frauds), mean ± std over 10 seeds. "Tuned" picks XGBoost settings
+  from a 12-configuration search on validation AP.
 
-The developer example is designed for extensibility:
+**What holds up.** Training on the Mac works: the model predicts the next token
+85% of the time, against 0.8% for the shipped checkpoint. The Mac-trained
+embeddings also carry more fraud signal on their own than the shipped model's.
 
-- **Tokenizer** — The modular tokenizer pipeline (`src/tokenizer/`) can be adapted to different transaction schemas by adding or replacing individual tokenizer components.
-- **Model Architecture** — Training hyperparameters and model configuration are in `configs/pretrain_financial_decoder.yaml`. Swap in any HuggingFace-compatible decoder architecture by updating this config.
-- **Downstream Tasks** — Replace XGBoost with any classifier that accepts fixed-length feature vectors.
+**What doesn't.** Notebook 05 compares raw features against raw features plus
+embeddings on a single seed, and that comparison can't be trusted in either
+direction. Three follow-up evaluations show the benchmark can't measure
+whether the embeddings add to the raw features:
 
----
+- [`embedding-robustness.md`](docs/results/embedding-robustness.md): over 10
+  XGBoost seeds, the notebook's single-seed "lift" disappears.
+- [`history-embeddings.md`](docs/results/history-embeddings.md): embedding each
+  transaction with its card's previous 20 transactions is inconclusive.
+- [`full-split-evaluation.md`](docs/results/full-split-evaluation.md): scoring
+  on every validation and test fraud doesn't fix it.
 
-### Model Architecture
+Why the benchmark can't measure it:
 
-The included example uses a Llama decoder architecture, but NeMo AutoModel supports any HuggingFace-compatible decoder model.
+- **Scores are unstable.** Test AP is low and moves about ±0.03 with tree count
+  and seed, as much as the differences being measured.
+- **Few frauds are scored.** The 100k evaluation samples keep about 4% of the
+  frauds in the full validation and test splits.
+- **The baseline memorizes IDs.** Removing the User, Card, Year and Merchant
+  Name columns halves the raw features' AP.
+- **Good features don't reliably help.** Hand-made history features that
+  clearly separate fraud in training often lower the test score.
+
+### Reproducing the evaluations
+
+Before you start:
+
+- Run notebooks 01, 02 and 04.
+- Run `git lfs pull` to get the three models, or train your own.
+- Checkpoints trained before the fix (NVIDIA's shipped one and run 1) need
+  `--old-vocab`.
+
+The steps below take about 4 hours on an M5 Pro, most of it the two
+history-embedding extractions.
+
+```bash
+PY=.venv/bin/python
+
+# 1. Ten-seed evaluation of single-transaction embeddings
+#    extract: ~4 min per model; evaluate: ~35 min
+$PY scripts/eval_embedding_robustness.py extract --model models/decoder-foundation-model --out data/embeddings_shipped --old-vocab
+$PY scripts/eval_embedding_robustness.py extract --model models/decoder-mac-3k --out data/embeddings_run1 --old-vocab
+$PY scripts/eval_embedding_robustness.py extract --model models/decoder-mac-3k-fixed --out data/embeddings_run2
+$PY scripts/eval_embedding_robustness.py evaluate \
+  --embed shipped=data/embeddings_shipped run1=data/embeddings_run1 run2=data/embeddings_run2 \
+  --out docs/results/embedding-robustness.json
+
+# 2. Embeddings with card history
+#    timeline: a few minutes; embed: ~80 min per model; eval_history: ~20 min
+$PY scripts/extract_history_embeddings.py timeline
+$PY scripts/extract_history_embeddings.py embed --model models/decoder-mac-3k --out data/embeddings_hist_run1 --old-vocab
+$PY scripts/extract_history_embeddings.py embed --model models/decoder-mac-3k-fixed --out data/embeddings_hist_run2
+$PY scripts/eval_history.py --embed run1=data/embeddings_hist_run1 run2=data/embeddings_hist_run2 \
+  --out docs/results/history-embeddings.json
+
+# 3. Every validation and test fraud (needs step 2's timeline): a few minutes
+$PY scripts/eval_full.py sample
+$PY scripts/eval_full.py evaluate --cells raw raw_hist --out docs/results/full-split-evaluation.json
+```
+
+Step 3 stops at the raw and raw + history comparison on purpose. The plan
+required history features to beat raw features before any embedding was scored
+on the new rows, and they didn't, so the embedding steps
+(`eval_full.py embed-single` and `embed-hist`) were never run.
+
+Each script's docstring lists its other options. The plans behind each
+evaluation are in [`docs/plans/`](docs/plans/).
+
+## Running on an NVIDIA GPU
+
+NVIDIA's original path is unchanged. You need one A100 (80 GB) or H100, 32 GB
+of RAM, Ubuntu 22.04+, and the
+[NeMo Framework container](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/nemo)
+25.09.01 or later.
+
+```bash
+docker run --gpus all --rm -it \
+  -v $(pwd):/workspace \
+  --shm-size=8g \
+  -p 8888:8888 \
+  --ulimit memlock=-1 \
+  nvcr.io/nvidia/nemo:25.09.01
+
+# inside the container
+git config --global --add safe.directory /workspace
+apt-get update && apt-get install -y git-lfs
+git lfs install && git lfs pull
+jupyter notebook --ip=0.0.0.0 --port=8888 --no-browser --allow-root
+```
+
+Open the URL Jupyter prints and run notebooks 01–05 in order. Each notebook
+installs its own dependencies.
+
+NVIDIA's diagram of the original pipeline:
+
+![NVIDIA's architecture diagram of the original pipeline](assets/architecture_diagram.png)
+
+> **Warning:** the NeMo training path (`scripts/train_decoder_model.py`) still
+> has the label-shift bug described below, so a model trained that way learns to
+> copy its input. This port has not been tested on an NVIDIA GPU.
+
+## Repo map
+
+| Path | Contents |
+|---|---|
+| `01`–`05_*.ipynb` | The five notebooks |
+| `src/tokenizer/` | Modular tokenizer; `_backend.py` picks cuDF/CuPy or pandas/NumPy |
+| `src/clm_data.py`, `src/decoder_inference.py` | Training data loading and embedding extraction |
+| `scripts/train_decoder_model_mac.py` | Trainer for the Mac GPU (MPS) |
+| `scripts/train_decoder_model.py` | NVIDIA's NeMo trainer |
+| `scripts/eval_*.py`, `scripts/extract_history_embeddings.py` | The three extra fraud evaluations |
+| `scripts/plot_results.py` | Redraws the README's pipeline diagram and results chart, in light and dark versions |
+| `models/` | The two Mac-trained models and NVIDIA's shipped checkpoint (Git LFS) |
+| `tests/test_vocab.py` | Checks that no two tokens share an id |
+| `configs/pretrain_financial_decoder.yaml` | Model and training settings |
+| `docs/results/` | Evaluation write-ups and raw numbers |
+| `docs/plans/` | The plan written before each piece of work |
+| `docs/class-explainer.html` | An illustrated explainer of the model for undergraduates; download it and open it in a browser |
+| `requirements-mac.txt` | Pinned Mac dependencies |
+
+## Known issues
+
+- **The shipped checkpoint copies its input.** `models/decoder-foundation-model`
+  predicts the *current* token at every position (argmax = input token 100% of
+  the time; next-token accuracy 0.8%). `src/clm_data.py` sets
+  `labels = input_ids` and expects the model to shift them, but NeMo's
+  `MaskedCrossEntropy` compares logits and labels position by position. The Mac
+  training script shifts explicitly, and notebook 03 includes a check for this.
+  The NVIDIA path still has the bug.
+- **Fixed: `MONTH_12` and `CARD_0` shared token id 2179.** The vocabulary gave
+  each token id = block offset + raw value, and months start at 1, so the month
+  block overran into the card block. Ids are now assigned by rank within each
+  block, and building a vocabulary with a duplicate id raises an error
+  (`tests/test_vocab.py`). Only the 12 month ids change (each moves down by
+  one).
+- **Older checkpoints expect the old month ids.** That covers NVIDIA's shipped
+  checkpoint and Mac run 1. To use them in notebooks 04 and 05, check out commit
+  `148aa2d` or earlier. The evaluation scripts take `--old-vocab` instead.
+- **XGBoost scores vary on CPU.** XGBoost draws different random numbers on CPU
+  than on GPU, and the 100k evaluation samples hold only about 100 frauds each,
+  so average precision moves a lot between seeds.
+- **Merchant hashing matches cuDF.** The CPU path computes
+  `murmur3(name) + 0x9e3779b9`, which is what `cudf.Series.hash_values()`
+  returns, so merchant tokens line up with the pretrained checkpoint.
+- **Notebook 04 pads inputs to 16 tokens on the Mac, not 128.** Each row has
+  only 14 real tokens, so the embeddings come out identical (max difference
+  0.0), and the run is about 10x faster.
+
+## Model architecture
 
 | Parameter | Value |
-|-----------|-------|
+|---|---|
 | Architecture | Llama (decoder-only transformer) |
-| Parameters | \~29M |
+| Parameters | ~29M |
 | Hidden size | 512 |
 | Layers | 8 |
 | Attention | Grouped Query Attention (8 query heads, 2 KV heads) |
 | Context window | 8,192 tokens (RoPE) |
 | Activation | SwiGLU |
 | Normalization | RMSNorm |
-| Vocabulary | \~6,251 domain-specific tokens |
+| Vocabulary | 6,251 domain-specific tokens |
 
----
+Each transaction becomes 13 tokens: 12 fields plus a separator. To change the
+model, edit `configs/pretrain_financial_decoder.yaml`. To fit a different
+transaction schema, add or replace components in `src/tokenizer/`.
 
-### License
+## Software
 
-Unless otherwise noted, the contents of this repository are licensed under the [Apache License, Version 2.0](LICENSE).
+- **On a Mac:** PyTorch (MPS), HuggingFace Transformers, pandas, NumPy,
+  scikit-learn, umap-learn, XGBoost, papermill. Versions are pinned in
+  `requirements-mac.txt`.
+- **On an NVIDIA GPU:** NVIDIA NeMo AutoModel, RAPIDS (cuDF, cuML), CuPy,
+  PyTorch, XGBoost.
 
-This project downloads and uses additional third-party open source software and datasets. Those third-party components are governed by their respective licenses and terms.
+Setup downloads third-party open source software. Review those projects'
+license terms before use.
 
-### Terms of Use
+## Credits and license
 
-This project is currently not accepting contributions.
+- **Original code:** NVIDIA's
+  [transaction-foundation-model](https://github.com/NVIDIA-AI-Blueprints/transaction-foundation-model)
+  developer example, licensed under Apache 2.0. The changes made here are listed
+  under [What's different](#whats-different-from-nvidias-original). Each
+  NVIDIA file that was changed carries a notice saying so in its license header.
+- **License:** [Apache License, Version 2.0](LICENSE), unless otherwise noted.
+- **Data:** the synthetic credit card transactions from IBM's
+  [TabFormer](https://github.com/IBM/TabFormer) project, downloaded by notebook
+  01 and governed by its own terms.
 
-Please report security vulnerabilities or NVIDIA AI concerns [here](https://www.nvidia.com/en-us/support/submit-security-vulnerability/).
+## Contributing
+
+Issues and pull requests are welcome. Bugs in NVIDIA's original code are best
+reported to
+[NVIDIA's repo](https://github.com/NVIDIA-AI-Blueprints/transaction-foundation-model)
+as well. For security problems, see [`SECURITY.md`](SECURITY.md).

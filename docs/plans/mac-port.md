@@ -21,7 +21,7 @@ NVIDIA path working unchanged when RAPIDS/CUDA are present.
 5. **Notebooks**: replace `cudf`/`cupy`/`cuml` usage with the shim
    (`cuml.UMAP` → `umap-learn`, XGBoost `device="cuda"` → `"cpu"`/auto),
    and point notebook 03 at the Mac training script with a short demo run.
-6. **Setup docs**: `README_MAC.md` + `requirements-mac.txt`.
+6. **Setup docs**: `README_MAC.md` (later folded into `README.md`) + `requirements-mac.txt`.
 
 ## Verification
 - Unit check: tokenizer output on a sample matches between code paths

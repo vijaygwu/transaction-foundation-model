@@ -1,6 +1,6 @@
 data/TabFormer/
 data/decoder_corpus/
-data/embeddings/
+data/embeddings*/
 data/outputs/
 models/decoder-demo/
 tmp_nb_rerun_results/
@@ -10,4 +10,6 @@ src/tokenizer/__pycache__/
 .venv/
 notebook_output/
 logs/
-models/decoder-mac-3k/
+models/*/checkpoints/
+data/history_cache/
+__pycache__/
