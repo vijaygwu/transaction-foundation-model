@@ -13,3 +13,4 @@ logs/
 models/*/checkpoints/
 data/history_cache/
 __pycache__/
+data/full_eval/

@@ -137,8 +137,8 @@ S=scripts/settle_embeddings.py
 .venv/bin/python scripts/plot_settle.py
 ```
 
-The Stage 3 models (`run2_seed1`, `run2_seed2`) are not published; train them
-with `--rng.seed 1` and `--rng.seed 2` and embed them the same way. The
+The Stage 3 models are `models/decoder-mac-3k-fixed-seed1` and `-seed2`
+(`embed --name run2_seed1` and `run2_seed2`, no `--old-vocab`). The
 checkpoint curve needs the saved checkpoints
 (`models/*/checkpoints/epoch_0_step_*`), which are not published. Each `embed`
 takes 5 to 9 minutes on an M5 Pro.

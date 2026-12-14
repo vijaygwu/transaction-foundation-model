@@ -35,7 +35,7 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
 | Runs on a Mac | pandas, NumPy and scikit-learn stand in for cuDF, CuPy and cuML; training runs on the Mac GPU (MPS); XGBoost runs on CPU |
 | Label-shift bug found | NVIDIA's shipped checkpoint copies its input instead of predicting the next token. The Mac trainer fixes this; NVIDIA's training path still has it |
 | Token id collision fixed | `MONTH_12` and `CARD_0` shared an id. Fixed, with a test |
-| Two trained models included | 3,000 steps each, about 7 hours on an M5 Pro; download them with `git lfs pull` |
+| Four trained models included | 3,000 steps each, about 7 hours on an M5 Pro; download them with `git lfs pull` |
 | Three extra fraud evaluations | Scripts and write-ups in [`docs/results/`](docs/results/) |
 
 Details on both bugs are under [Known issues](#known-issues).
@@ -46,7 +46,7 @@ Details on both bugs are under [Known issues](#known-issues).
 
 ```bash
 brew install uv git-lfs libomp      # libomp is required by XGBoost on macOS
-git lfs install && git lfs pull      # the three trained models (~290 MB)
+git lfs install && git lfs pull      # the five trained models (~520 MB)
 uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python -r requirements-mac.txt
 .venv/bin/jupyter notebook           # or run headless with papermill, below
@@ -93,24 +93,25 @@ differs from the one that made the cached ones.
 
 ### Trained models in this repo
 
-You can skip training. `git lfs pull` downloads three models:
+You can skip training. `git lfs pull` downloads five models:
 
 | Folder | What it is | Token ids |
 |---|---|---|
 | `models/decoder-mac-3k-fixed/` | Mac run 2, the one to use (116 MB) | Current |
+| `models/decoder-mac-3k-fixed-seed1/`, `-seed2/` | Run 2's config with training seeds 1 and 2; seed 2 gave the best fraud embeddings of the fixed-id runs (116 MB each) | Current |
 | `models/decoder-mac-3k/` | Mac run 1, kept so the results can be reproduced (116 MB) | Old; see [Known issues](#known-issues) |
 | `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (56 MB) | Old |
 
 To use run 2 in notebooks 04 and 05, set
 `TFM_MODEL_DIR=models/decoder-mac-3k-fixed`.
 
-Both Mac models were trained only on IBM's synthetic TabFormer transactions.
+All four Mac models were trained only on IBM's synthetic TabFormer transactions.
 They are for learning and experiments, not for scoring real transactions.
 
 ## Results
 
-Both Mac runs used the same config and seed. Run 2 is run 1 plus the token id
-fix.
+Mac runs 1 and 2 used the same config and seed. Run 2 is run 1 plus the token
+id fix.
 
 | | Shipped (NVIDIA) | Mac run 1 (old ids) | Mac run 2 (fixed ids) |
 |---|---|---|---|
@@ -139,10 +140,43 @@ How to read the table and chart:
 85% of the time, against 0.8% for the shipped checkpoint. The Mac-trained
 embeddings also carry more fraud signal on their own than the shipped model's.
 
-**What doesn't.** Notebook 05 compares raw features against raw features plus
+### Do the embeddings help with fraud?
+
+Yes, when a small neural network reads them instead of XGBoost, and when every
+test fraud is scored. Pretraining itself is less clearly the reason.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/fraud-heads-dark.png">
+  <img src="assets/fraud-heads-light.png" alt="Fraud average precision from embeddings alone with a small neural-network head. Mac run 1 scores 0.287, the three fixed-id Mac runs 0.219, 0.180 and 0.157, an untrained decoder 0.171, tokens with no decoder 0.116, the shipped NVIDIA model 0.105 and raw features with XGBoost 0.086">
+</picture>
+
+This test scores all 2,724 test frauds, not the 112 in the 100k sample. The
+head is a three-layer network trained on the embeddings alone, 10 seeds.
+
+- **Embeddings beat raw features.** All four Mac runs score above XGBoost on
+  the raw features (0.086), by +0.086 to +0.241, with 95% intervals above zero.
+- **Much of that comes from the decoder's structure.** A decoder with random
+  weights, never trained, scores 0.171.
+- **Pretraining adds to it in some runs only.** Of the three fixed-id runs,
+  which differ only in training seed, one clearly beats the untrained decoder
+  and two are indistinguishable from it.
+- **Run 1 is the best and it isn't known why.** It beats all three fixed-id
+  runs. It is the only run with the old token ids, so the ids and the luck of
+  the run can't be separated.
+- **Next-token accuracy doesn't predict any of this.** It is 0.848 to 0.854 in
+  every Mac run.
+
+Details, intervals and the score at each training checkpoint:
+[`settle-embedding-result.md`](docs/results/settle-embedding-result.md). The
+first version of this test, on the 100k sample:
+[`embedding-heads.md`](docs/results/embedding-heads.md).
+
+### What notebook 05's benchmark can't show
+
+Notebook 05 compares raw features against raw features plus
 embeddings on a single seed, and that comparison can't be trusted in either
-direction. Three follow-up evaluations show the benchmark can't measure
-whether the embeddings add to the raw features:
+direction. Three follow-up evaluations show that benchmark, which feeds
+embeddings to XGBoost, can't measure whether they add to the raw features:
 
 - [`embedding-robustness.md`](docs/results/embedding-robustness.md): over 10
   XGBoost seeds, the notebook's single-seed "lift" disappears.
@@ -167,7 +201,7 @@ Why the benchmark can't measure it:
 Before you start:
 
 - Run notebooks 01, 02 and 04.
-- Run `git lfs pull` to get the three models, or train your own.
+- Run `git lfs pull` to get the models, or train your own.
 - Checkpoints trained before the fix (NVIDIA's shipped one and run 1) need
   `--old-vocab`.
 
@@ -198,6 +232,11 @@ $PY scripts/eval_history.py --embed run1=data/embeddings_hist_run1 run2=data/emb
 $PY scripts/eval_full.py sample
 $PY scripts/eval_full.py evaluate --cells raw raw_hist --out docs/results/full-split-evaluation.json
 ```
+
+The neural-network head test has its own commands, at the end of
+[`settle-embedding-result.md`](docs/results/settle-embedding-result.md). It
+needs the timeline from step 2 and the sample from step 3, and takes about 5 minutes per model to
+embed plus 5 minutes to score.
 
 Step 3 stops at the raw and raw + history comparison on purpose. The plan
 required history features to beat raw features before any embedding was scored
@@ -250,8 +289,9 @@ NVIDIA's diagram of the original pipeline:
 | `scripts/train_decoder_model_mac.py` | Trainer for the Mac GPU (MPS) |
 | `scripts/train_decoder_model.py` | NVIDIA's NeMo trainer |
 | `scripts/eval_*.py`, `scripts/extract_history_embeddings.py` | The three extra fraud evaluations |
+| `scripts/eval_embedding_heads.py`, `scripts/settle_embeddings.py`, `scripts/plot_settle.py` | The neural-network head test, its baselines and its charts |
 | `scripts/draw_pipeline.py`, `scripts/plot_results.py` | Redraw the README's pipeline diagram and results chart, in light and dark versions |
-| `models/` | The two Mac-trained models and NVIDIA's shipped checkpoint (Git LFS) |
+| `models/` | The four Mac-trained models and NVIDIA's shipped checkpoint (Git LFS) |
 | `tests/test_vocab.py` | Checks that no two tokens share an id |
 | `configs/pretrain_financial_decoder.yaml` | Model and training settings |
 | `docs/results/` | Evaluation write-ups and raw numbers |
