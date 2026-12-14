@@ -1,12 +1,18 @@
-# Settling the embedding-heads result: Stages 1 and 2
+# Settling the embedding-heads result
 
 Plan: [docs/plans/settle-embedding-result.md](../plans/settle-embedding-result.md).
-Stage 3 (two more fixed-vocab pretraining runs) is in progress; this file will
-be updated when it finishes.
+All three stages are done.
 
-**Summary:** run 1's gain is real and grows with pretraining. Run 2 does not
-beat an untrained decoder, so "pretraining helps" is shown for one run out of
-two.
+**Summary:**
+
+- Embeddings with an MLP head beat raw XGBoost for every Mac run (4 of 4).
+- All three fixed-vocab runs beat the tokens-from-scratch baseline, which is
+  the plan's rule for "pretraining helps".
+- That rule was too weak. An untrained decoder also beats tokens-from-scratch,
+  and only one of the three fixed-vocab runs beats the untrained decoder.
+- Pretraining seed alone moves the score from 0.157 to 0.219.
+- Run 1 (old ids) is above all three fixed-vocab runs. With one old-vocab run,
+  whether the id fix lowered embedding quality is not shown.
 
 ## Setup
 
@@ -32,18 +38,18 @@ Against the untrained decoder:
 
 | Comparison | Difference in AP |
 |---|---|
-| Run 1 minus untrained | +0.126 [+0.099, +0.155] |
-| Run 2 minus untrained | −0.027 [−0.050, −0.002] |
+| Run 1 minus untrained | +0.136 [+0.108, +0.165] |
+| Run 2 minus untrained | −0.020 [−0.043, +0.005] |
 | Shipped minus untrained | −0.073 [−0.097, −0.048] |
-| Run 1 minus run 2 | +0.153 [+0.129, +0.179] |
+| Run 1 minus run 2 | +0.156 [+0.132, +0.182] |
 
 - **The gate passes.** Run 1 beats both raw XGBoost and the tokens-from-scratch
   baseline with intervals well above zero.
-- **Run 2's pretraining shows no benefit.** Its embeddings score slightly below
-  those of a decoder with random weights.
+- **Run 2's pretraining shows no benefit.** Its embeddings score about the same
+  as those of a decoder with random weights; the interval includes zero.
 - **The decoder's structure carries much of the gain.** The untrained decoder
   beats raw XGBoost and the tokens-from-scratch network.
-- **The linear head is below raw XGBoost for every model** (0.037 to 0.070), so
+- **The linear head is below raw XGBoost for every model** (0.021 to 0.070, including the Stage 3 runs), so
   the fraud signal in the embeddings is not linearly readable.
 
 ## Stage 2: checkpoint curve
@@ -70,18 +76,51 @@ MLP head, 5 seeds per checkpoint:
 - Both runs reach the same next-token accuracy (0.851 and 0.854), so next-token
   accuracy does not predict embedding quality here.
 
+## Stage 3: two more fixed-vocab pretraining runs
+
+Same config and data as run 2, with `rng.seed` 1 and 2 (run 2 used 42). Each
+took about 6 hours 50 minutes on an M5 Pro. Next-token accuracy: 0.851 and
+0.848.
+
+| Pretraining run | Mean AP ± SD | Minus raw XGBoost | Minus tokens from scratch | Minus untrained decoder |
+|---|---|---|---|---|
+| Run 1 (old ids, seed 42) | 0.287 ± 0.025 | +0.241 [+0.216, +0.270] | +0.191 [+0.168, +0.218] | +0.136 [+0.108, +0.165] |
+| Fixed ids, seed 2 | 0.219 ± 0.008 | +0.159 [+0.137, +0.182] | +0.108 [+0.090, +0.129] | +0.053 [+0.029, +0.078] |
+| Fixed ids, seed 1 | 0.180 ± 0.023 | +0.115 [+0.095, +0.137] | +0.065 [+0.048, +0.083] | +0.010 [−0.015, +0.034] |
+| Fixed ids, seed 42 (run 2) | 0.157 ± 0.017 | +0.086 [+0.071, +0.101] | +0.035 [+0.024, +0.048] | −0.020 [−0.043, +0.005] |
+
+Run 1 minus each fixed-vocab run: +0.156 [+0.132, +0.182] (seed 42), +0.126
+[+0.101, +0.153] (seed 1), +0.083 [+0.057, +0.111] (seed 2).
+
+### Against the decision rules
+
+| Rule | Verdict |
+|---|---|
+| Embeddings beat raw features (all three fixed-vocab runs beat raw XGBoost) | **Shown** |
+| Pretraining helps (all three fixed-vocab runs beat tokens from scratch) | **Shown as written**, but see below |
+| The token id fix changed embedding quality (arms' ranges don't overlap, three runs each) | **Not shown**: the old-vocab arm has one run |
+
+The "pretraining helps" rule was fixed before the untrained-decoder result was
+known. Against that stricter baseline, one fixed-vocab run of three is clearly
+better, and two are indistinguishable from it. The fair reading is that the
+decoder's structure accounts for most of the gain over raw features, and
+pretraining adds to it in some runs and not in others.
+
 ## What is still open
 
-Why run 1 and run 2 differ. They differ in two ways at once: the token ids
-(run 1 has the MONTH_12/CARD_0 collision) and the training run itself. Stage 3
-adds two fixed-vocab runs with new seeds to see how much runs vary; an
-old-vocab arm would be needed to separate the two causes.
+- **Why run 1 is best.** It beats all three fixed-vocab runs, so the gap is
+  larger than the seed-to-seed spread seen so far (0.157 to 0.219). The cause
+  could be the old ids or an unusually good run. Two more old-vocab runs from
+  commit `148aa2d` (about 14 hours) would test this.
+- **Why pretraining helps only sometimes.** Next-token accuracy is the same in
+  every run (0.848 to 0.854) and does not predict embedding quality.
 
 ## Limits
 
 - All data is synthetic TabFormer.
 - Each embedding sees one transaction, not the card's history.
 - The untrained decoder is one random initialisation (seed 0).
+- Three fixed-vocab runs and one old-vocab run: only large effects are detectable.
 - The checkpoint curve uses 5 head seeds; the Stage 1 table uses 10.
 
 ## Reproduce
@@ -93,11 +132,13 @@ S=scripts/settle_embeddings.py
 .venv/bin/python $S embed --name run2 --model models/decoder-mac-3k-fixed
 .venv/bin/python $S embed --name shipped --model models/decoder-foundation-model --old-vocab
 .venv/bin/python $S embed --name random --model data/embeddings_full/random_model
-.venv/bin/python $S heads --tokens --names run1 run2 shipped random --out docs/results/settle-embedding-result.json
+.venv/bin/python $S heads --tokens --names run1 run2 shipped random run2_seed1 run2_seed2 --out docs/results/settle-embedding-result.json
 .venv/bin/python $S compare --out docs/results/settle-embedding-result.json
 .venv/bin/python scripts/plot_settle.py
 ```
 
-The checkpoint curve needs the saved checkpoints
+The Stage 3 models (`run2_seed1`, `run2_seed2`) are not published; train them
+with `--rng.seed 1` and `--rng.seed 2` and embed them the same way. The
+checkpoint curve needs the saved checkpoints
 (`models/*/checkpoints/epoch_0_step_*`), which are not published. Each `embed`
 takes 5 to 9 minutes on an M5 Pro.

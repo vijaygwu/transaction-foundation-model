@@ -103,7 +103,7 @@ def fit(kind, seed, X, y, Xv, yv, wv, Xt, epochs=30, patience=5):
     return best_pt, best_ep
 
 
-def heads(names, tokens, seeds, out_file):
+def heads(names, tokens, seeds, out_file, save_preds=True):
     import torch
     from sklearn.metrics import roc_auc_score
     dev = "mps" if torch.backends.mps.is_available() else "cpu"
@@ -124,7 +124,8 @@ def heads(names, tokens, seeds, out_file):
             ps.append(pt); eps.append(ep)
             aps.append(F.wap(yt, pt, wt)); aucs.append(float(roc_auc_score(yt, pt, sample_weight=wt)))
         ens = np.mean(ps, axis=0)
-        np.save(EMB / f"pred_{key}.npy", ens)
+        if save_preds:  # compare reads these; a sweep with fewer seeds must not overwrite them
+            np.save(EMB / f"pred_{key}.npy", ens)
         res["heads"][key] = {"ap_mean": float(np.mean(aps)), "ap_std": float(np.std(aps)), "aps": aps,
                              "auc_mean": float(np.mean(aucs)), "ensemble_ap": F.wap(yt, ens, wt), "epochs": eps}
         r = res["heads"][key]
@@ -180,6 +181,7 @@ def main():
     h = sub.add_parser("heads")
     h.add_argument("--names", nargs="*", default=[]); h.add_argument("--tokens", action="store_true")
     h.add_argument("--seeds", type=int, default=10); h.add_argument("--out", required=True, type=Path)
+    h.add_argument("--no-preds", action="store_true", help="don't write pred_*.npy (use for sweeps)")
     c = sub.add_parser("compare"); c.add_argument("--out", required=True, type=Path)
     a = ap.parse_args()
     if a.cmd == "random-init":
@@ -187,7 +189,7 @@ def main():
     elif a.cmd == "embed":
         embed(a.name, a.model.resolve(), a.old_vocab)
     elif a.cmd == "heads":
-        heads(a.names, a.tokens, a.seeds, a.out)
+        heads(a.names, a.tokens, a.seeds, a.out, not a.no_preds)
     else:
         compare(a.out)
 
