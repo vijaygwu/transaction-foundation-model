@@ -1,0 +1,64 @@
+"""Draw the checkpoint curve for docs/results/settle-embedding-result.md.
+
+  .venv/bin/python scripts/plot_settle.py
+
+Reads docs/results/settle-checkpoints.json (5 head seeds per checkpoint) and
+settle-embedding-result.json (10 head seeds; the reference lines). Writes
+docs/results/settle-checkpoint-curve-{light,dark}.png.
+"""
+import json
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+ROOT = Path(__file__).resolve().parents[1]
+RES = ROOT / "docs" / "results"
+THEMES = {
+    "light": dict(surface="#ffffff", ink="#191919", ink2="#666666", grid="#e7e7e7", axis="#c2c2c2",
+                  series=["#257de0", "#f47230"]),
+    "dark": dict(surface="#0d1117", ink="#efefef", ink2="#9c9c9c", grid="#303030", axis="#474747",
+                 series=["#338ced", "#e76624"]),
+}
+STEPS = [500, 1000, 1500, 2000, 2500, 3000]
+RUNS = [("r1", "run1", "Run 1 (old ids)"), ("r2", "run2", "Run 2 (fixed ids)")]
+
+
+def main():
+    ck = json.loads((RES / "settle-checkpoints.json").read_text())["heads"]
+    full = json.loads((RES / "settle-embedding-result.json").read_text())
+    refs = [("Untrained decoder", full["heads"]["random_mlp"]["ap_mean"]),
+            ("Tokens from scratch", full["heads"]["tokens_scratch"]["ap_mean"]),
+            ("Raw XGBoost", full["raw_xgboost_ensemble_ap"])]
+    for name, t in THEMES.items():
+        fig, ax = plt.subplots(figsize=(8.6, 4.6), dpi=200)
+        fig.patch.set_facecolor(t["surface"]); ax.set_facecolor(t["surface"])
+        for label, v in refs:
+            ax.axhline(v, color=t["ink2"], lw=1, ls=(0, (4, 3)), zorder=1)
+            ax.text(3060, v, f"{label} {v:.3f}", color=t["ink2"], fontsize=8.5, va="center")
+        for (pre, final, label), c in zip(RUNS, t["series"]):
+            keys = [f"{pre}_{s}_mlp" for s in STEPS[:-1]] + [f"{final}_mlp"]
+            m = [ck[k]["ap_mean"] for k in keys]; sd = [ck[k]["ap_std"] for k in keys]
+            ax.errorbar(STEPS, m, yerr=sd, color=c, lw=2, marker="o", ms=6, capsize=3, elinewidth=1,
+                        mec=t["surface"], mew=1.5, zorder=3)
+            ax.text(3060, m[-1], f"{label} {m[-1]:.3f}", color=t["ink"], fontsize=9, va="center",
+                    fontweight="bold")
+        ax.set_xlim(350, 3050); ax.set_ylim(0, 0.36); ax.set_xticks(STEPS)
+        ax.set_xlabel("Pretraining step", color=t["ink2"], fontsize=9)
+        ax.set_title("Embeddings-only fraud AP by pretraining step (MLP head, full-split test rows)",
+                     color=t["ink"], fontsize=10.5, loc="left", pad=10)
+        ax.grid(axis="y", color=t["grid"], lw=0.8, zorder=0); ax.set_axisbelow(True)
+        ax.tick_params(colors=t["ink2"], labelsize=8.5, length=0)
+        for s in ("top", "right", "left"):
+            ax.spines[s].set_visible(False)
+        ax.spines["bottom"].set_color(t["axis"])
+        fig.text(0.012, 0.012, "Points: mean of 5 head seeds; bars: ±1 SD. Dashed lines: 10-seed means "
+                 "(raw XGBoost: 5-seed ensemble).", color=t["ink2"], fontsize=7.5)
+        fig.subplots_adjust(left=0.07, right=0.74, top=0.9, bottom=0.14)
+        fig.savefig(RES / f"settle-checkpoint-curve-{name}.png", facecolor=t["surface"])
+        plt.close(fig)
+
+
+if __name__ == "__main__":
+    main()
