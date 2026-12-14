@@ -58,9 +58,9 @@ run 2 − shipped is +0.046 [−0.002, +0.102], and run 1 − run 2 is +0.089
 1. **The model on top matters more than expected.** XGBoost splits on one
    column at a time, and the fraud signal in an embedding is spread across many
    columns. A network that combines columns finds much more of it.
-2. **Run 1's embeddings alone beat the raw-feature baseline here.** All ten MLP
-   seeds (0.137 to 0.202) are at or above the raw baseline's best seed (0.143),
-   and the paired interval excludes zero.
+2. **Run 1's embeddings alone beat the raw-feature baseline here.** The ten MLP
+   seeds range from 0.137 to 0.202. Nine of them beat the raw baseline's best
+   seed (0.143), and the paired interval excludes zero.
 3. **Correct pretraining helps, most clearly for run 1.** Run 1 beats the
    shipped model with the interval well clear of zero. Run 2's lead over the
    shipped model is smaller and its interval touches zero.
