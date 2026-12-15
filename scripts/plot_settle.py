@@ -61,8 +61,10 @@ def main():
         plt.close(fig)
 
 
-BARS = [("run1_mlp", "Mac run 1 (old ids)", 0), ("run2_seed2_mlp", "Mac, fixed ids, seed 2", 0),
-        ("run2_seed1_mlp", "Mac, fixed ids, seed 1", 0), ("run2_mlp", "Mac run 2 (fixed ids)", 0),
+BARS = [("run1_mlp", "Mac, old ids, seed 42 (run 1)", 0), ("run1_seed2_mlp", "Mac, old ids, seed 2", 0),
+        ("run1_seed1_mlp", "Mac, old ids, seed 1", 0),
+        ("run2_seed2_mlp", "Mac, fixed ids, seed 2", 0),
+        ("run2_seed1_mlp", "Mac, fixed ids, seed 1", 0), ("run2_mlp", "Mac, fixed ids, seed 42 (run 2)", 0),
         ("random_mlp", "Untrained decoder", 1), ("tokens_scratch", "Tokens, no decoder", 1),
         ("shipped_mlp", "Shipped (NVIDIA)", 1), (None, "Raw features, XGBoost", 1)]
 
@@ -70,7 +72,7 @@ BARS = [("run1_mlp", "Mac run 1 (old ids)", 0), ("run2_seed2_mlp", "Mac, fixed i
 def bars():
     full = json.loads((RES / "settle-embedding-result.json").read_text())
     for name, t in THEMES.items():
-        fig, ax = plt.subplots(figsize=(8.6, 4.2), dpi=200)
+        fig, ax = plt.subplots(figsize=(8.6, 5.0), dpi=200)
         fig.patch.set_facecolor(t["surface"]); ax.set_facecolor(t["surface"])
         cols = [t["series"][0], t["ink2"]]
         for i, (key, label, grp) in enumerate(BARS):
