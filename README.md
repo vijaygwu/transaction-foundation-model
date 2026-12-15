@@ -147,23 +147,25 @@ test fraud is scored. Pretraining itself is less clearly the reason.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/fraud-heads-dark.png">
-  <img src="assets/fraud-heads-light.png" alt="Fraud average precision from embeddings alone with a small neural-network head. Mac run 1 scores 0.287, the three fixed-id Mac runs 0.219, 0.180 and 0.157, an untrained decoder 0.171, tokens with no decoder 0.116, the shipped NVIDIA model 0.105 and raw features with XGBoost 0.086">
+  <img src="assets/fraud-heads-light.png" alt="Fraud average precision from embeddings alone with a small neural-network head. the three old-id Mac runs score 0.287, 0.262 and 0.148, the three fixed-id Mac runs 0.219, 0.180 and 0.157, an untrained decoder 0.171, tokens with no decoder 0.116, the shipped NVIDIA model 0.105 and raw features with XGBoost 0.086">
 </picture>
 
 This test scores all 2,724 test frauds, not the 112 in the 100k sample. The
 head is a three-layer network trained on the embeddings alone, 10 seeds.
 
-- **Embeddings beat raw features.** All four Mac runs score above XGBoost on
-  the raw features (0.086), by +0.086 to +0.241, with 95% intervals above zero.
+- **Embeddings beat raw features.** All six Mac runs score above XGBoost on
+  the raw features (0.086), by +0.078 to +0.241, with 95% intervals above zero.
 - **Much of that comes from the decoder's structure.** A decoder with random
   weights, never trained, scores 0.171.
-- **Pretraining adds to it in some runs only.** Of the three fixed-id runs,
-  which differ only in training seed, one clearly beats the untrained decoder
-  and two are indistinguishable from it.
-- **Run 1 is the best and it isn't known why.** It beats all three fixed-id
-  runs. It is the only run with the old token ids, so the ids and the luck of
-  the run can't be separated.
-- **Next-token accuracy doesn't predict any of this.** It is 0.848 to 0.854 in
+- **Pretraining adds to it in some runs only.** Of six Mac runs, three clearly
+  beat the untrained decoder, two are indistinguishable from it and one is
+  below it.
+- **The training seed matters more than the token-id fix.** Three runs with the
+  old ids (where `MONTH_12` and `CARD_0` shared an id) scored 0.287, 0.262 and
+  0.148; three with fixed ids scored 0.219, 0.180 and 0.157. The ranges
+  overlap, so whether the fix changed embedding quality is not shown. Run 1's
+  0.287 is the top of that spread.
+- **Next-token accuracy doesn't predict any of this.** It is 0.847 to 0.854 in
   every Mac run.
 
 Details, intervals and the score at each training checkpoint:

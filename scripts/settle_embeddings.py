@@ -7,6 +7,7 @@ and for val/test every fraud plus 10% of legitimate rows weighted 10.
   settle_embeddings.py embed --name N --model DIR [--old-vocab]
   settle_embeddings.py heads --names N [N ...] [--tokens] [--seeds 10] --out FILE.json
   settle_embeddings.py compare --out FILE.json           # bootstrap against raw XGBoost and tokens-from-scratch
+  settle_embeddings.py pairs --out FILE.json A-B [A-B ...]  # paired bootstrap between two MLP heads
 
 `heads` uses PyTorch only and `compare` uses neither PyTorch models nor XGBoost,
 so the two never load in one process (they crash together on macOS).
@@ -171,6 +172,19 @@ def compare(out_file):
     json.dump(res, open(out_file, "w"), indent=2)
 
 
+def pairs(out_file, specs):
+    """Paired bootstrap of MLP-head test AP between two models, e.g. run1_seed1-random."""
+    res = json.load(open(out_file))
+    yt, wt = np.load(F.OUT / "test_labels.npy"), np.load(F.OUT / "test_weights.npy")
+    res.setdefault("mlp_pairs", {})
+    for spec in specs:
+        a, b = spec.split("-")
+        d = F.paired_boot(yt, wt, np.load(EMB / f"pred_{a}_mlp.npy"), np.load(EMB / f"pred_{b}_mlp.npy"))
+        res["mlp_pairs"][f"{a}_minus_{b}"] = d
+        log(f"  {a} minus {b}: {d['mean']:+.4f} [{d['ci95'][0]:+.4f}, {d['ci95'][1]:+.4f}]  p(<=0) {d['p_le_0']:.3f}")
+    json.dump(res, open(out_file, "w"), indent=2)
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -183,6 +197,7 @@ def main():
     h.add_argument("--seeds", type=int, default=10); h.add_argument("--out", required=True, type=Path)
     h.add_argument("--no-preds", action="store_true", help="don't write pred_*.npy (use for sweeps)")
     c = sub.add_parser("compare"); c.add_argument("--out", required=True, type=Path)
+    q = sub.add_parser("pairs"); q.add_argument("--out", required=True, type=Path); q.add_argument("specs", nargs="+")
     a = ap.parse_args()
     if a.cmd == "random-init":
         random_init(a.out)
@@ -190,6 +205,8 @@ def main():
         embed(a.name, a.model.resolve(), a.old_vocab)
     elif a.cmd == "heads":
         heads(a.names, a.tokens, a.seeds, a.out, not a.no_preds)
+    elif a.cmd == "pairs":
+        pairs(a.out, a.specs)
     else:
         compare(a.out)
 
