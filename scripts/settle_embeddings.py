@@ -8,6 +8,9 @@ and for val/test every fraud plus 10% of legitimate rows weighted 10.
   settle_embeddings.py heads --names N [N ...] [--tokens] [--seeds 10] --out FILE.json
   settle_embeddings.py compare --out FILE.json           # bootstrap against raw XGBoost and tokens-from-scratch
   settle_embeddings.py pairs --out FILE.json A-B [A-B ...]  # paired bootstrap between two MLP heads
+  settle_embeddings.py combine --name N --from A B [...] --how cat|avg --out FILE.json
+      cat: join the runs' embeddings (each standardised) into one input; then run `heads --names N`
+      avg: average the runs' MLP-head test scores (no new head)
 
 `heads` uses PyTorch only and `compare` uses neither PyTorch models nor XGBoost,
 so the two never load in one process (they crash together on macOS).
@@ -58,15 +61,15 @@ def embed(name, model_dir, old_vocab):
 
 
 # ----------------------------------------------------------------------------
-def make(kind):
+def make(kind, d=512):
     import torch
     nn = torch.nn
     body = lambda d: nn.Sequential(nn.Linear(d, 256), nn.ReLU(), nn.Dropout(0.2),
                                    nn.Linear(256, 64), nn.ReLU(), nn.Dropout(0.2), nn.Linear(64, 1))
     if kind == "linear":
-        return nn.Linear(512, 1)
+        return nn.Linear(d, 1)
     if kind == "mlp":
-        return body(512)
+        return body(d)
     # tokens from scratch: a learned 32-number vector per token, then the same MLP
     return nn.Sequential(nn.Embedding(6251, 32), nn.Flatten(), body(12 * 32))
 
@@ -82,7 +85,7 @@ def fit(kind, seed, X, y, Xv, yv, wv, Xt, epochs=30, patience=5):
     """Train one model; return test scores at the epoch with the best weighted validation AP."""
     import torch
     torch.manual_seed(seed)
-    model = make(kind).to(X.device)
+    model = make(kind, X.shape[1] if kind != "tok" else 512).to(X.device)
     opt = torch.optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-5)
     loss_fn = torch.nn.BCEWithLogitsLoss()
     best, best_pt, bad, best_ep = -1.0, None, 0, 0
@@ -185,6 +188,31 @@ def pairs(out_file, specs):
     json.dump(res, open(out_file, "w"), indent=2)
 
 
+def combine(name, sources, how, out_file):
+    if how == "cat":
+        for s in SPLITS:
+            if s == "train":
+                stats = []
+            parts = []
+            for i, src in enumerate(sources):
+                e = np.load(EMB / f"{src}_{s}.npy").astype(np.float32)
+                if s == "train":
+                    stats.append((e.mean(0), e.std(0) + 1e-6))
+                mu, sd = stats[i]
+                parts.append((e - mu) / sd)
+            np.save(EMB / f"{name}_{s}.npy", np.concatenate(parts, axis=1).astype(np.float16))
+            log(f"  {name} {s}: {len(sources)} x 512 -> {sum(p.shape[1] for p in parts)}")
+        return
+    yt, wt = np.load(F.OUT / "test_labels.npy"), np.load(F.OUT / "test_weights.npy")
+    p = np.mean([np.load(EMB / f"pred_{src}_mlp.npy") for src in sources], axis=0)
+    np.save(EMB / f"pred_{name}_mlp.npy", p)
+    res = json.load(open(out_file))
+    ap = F.wap(yt, p, wt)
+    res["heads"][f"{name}_mlp"] = {"ensemble_ap": ap, "averaged_from": sources}
+    json.dump(res, open(out_file, "w"), indent=2)
+    log(f"  {name}_mlp (average of {', '.join(sources)}): ensemble AP {ap:.4f}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -197,6 +225,9 @@ def main():
     h.add_argument("--seeds", type=int, default=10); h.add_argument("--out", required=True, type=Path)
     h.add_argument("--no-preds", action="store_true", help="don't write pred_*.npy (use for sweeps)")
     c = sub.add_parser("compare"); c.add_argument("--out", required=True, type=Path)
+    m = sub.add_parser("combine"); m.add_argument("--name", required=True)
+    m.add_argument("--from", dest="sources", nargs="+", required=True)
+    m.add_argument("--how", choices=["cat", "avg"], required=True); m.add_argument("--out", required=True, type=Path)
     q = sub.add_parser("pairs"); q.add_argument("--out", required=True, type=Path); q.add_argument("specs", nargs="+")
     a = ap.parse_args()
     if a.cmd == "random-init":
@@ -205,6 +236,8 @@ def main():
         embed(a.name, a.model.resolve(), a.old_vocab)
     elif a.cmd == "heads":
         heads(a.names, a.tokens, a.seeds, a.out, not a.no_preds)
+    elif a.cmd == "combine":
+        combine(a.name, a.sources, a.how, a.out)
     elif a.cmd == "pairs":
         pairs(a.out, a.specs)
     else:
