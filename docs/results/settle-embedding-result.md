@@ -60,25 +60,35 @@ Against the untrained decoder:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="settle-checkpoint-curve-dark.png">
-  <img src="settle-checkpoint-curve-light.png" alt="Embeddings-only fraud AP by pretraining step. Run 1 rises from 0.16 at step 500 to 0.28 at step 3,000. Run 2 stays between 0.14 and 0.18, around the untrained-decoder line at 0.171">
+  <img src="settle-checkpoint-curve-light.png" alt="Embeddings-only fraud AP by pretraining step. Run 1 rises from 0.16 at step 500 to 0.28 at step 3,000, and old-id seed 2 from 0.13 to 0.25. Run 2 stays between 0.14 and 0.18, around the untrained-decoder line at 0.171. Old-id seed 1 starts at 0.08 and ends at 0.16">
 </picture>
 
 MLP head, 5 seeds per checkpoint:
 
-| Step | Run 1 | Run 2 |
-|---|---|---|
-| 500 | 0.162 ± 0.046 | 0.142 ± 0.008 |
-| 1,000 | 0.219 ± 0.017 | 0.162 ± 0.015 |
-| 1,500 | 0.228 ± 0.016 | 0.180 ± 0.017 |
-| 2,000 | 0.271 ± 0.025 | 0.140 ± 0.005 |
-| 2,500 | 0.294 ± 0.028 | 0.162 ± 0.015 |
-| 3,000 | 0.276 ± 0.022 | 0.153 ± 0.013 |
+| Step | Run 1 | Run 2 | Old ids, seed 2 | Old ids, seed 1 |
+|---|---|---|---|---|
+| 500 | 0.162 ± 0.046 | 0.142 ± 0.008 | 0.127 ± 0.018 | 0.085 ± 0.010 |
+| 1,000 | 0.219 ± 0.017 | 0.162 ± 0.015 | 0.213 ± 0.018 | 0.107 ± 0.012 |
+| 1,500 | 0.228 ± 0.016 | 0.180 ± 0.017 | 0.224 ± 0.032 | 0.107 ± 0.016 |
+| 2,000 | 0.271 ± 0.025 | 0.140 ± 0.005 | 0.236 ± 0.010 | 0.147 ± 0.012 |
+| 2,500 | 0.294 ± 0.028 | 0.162 ± 0.015 | 0.242 ± 0.031 | 0.142 ± 0.015 |
+| 3,000 | 0.276 ± 0.022 | 0.153 ± 0.013 | 0.246 ± 0.026 | 0.155 ± 0.020 |
+
+The two old-id seed columns were added with the
+[old-vocab arm](#old-vocab-arm-two-more-runs-with-the-old-token-ids).
 
 - Run 1 rises with pretraining: 0.16 at step 500 to about 0.28 from step 2,000.
 - Run 2 is flat, between 0.14 and 0.18, at about the untrained level
   throughout.
 - Both runs reach the same next-token accuracy (0.851 and 0.854), so next-token
   accuracy does not predict embedding quality here.
+- **Runs split early and keep their order.** By step 1,000 the four curves
+  are in two groups: run 1 and old-id seed 2 (0.21 to 0.22), and run 2 and
+  old-id seed 1 (0.11 to 0.16). Neither group changes after that. Old-id seed
+  1 is never good; it is the weakest run at every step.
+- **At step 500 every run is at or below the untrained decoder** (0.085 to
+  0.162, against 0.171). Early pretraining first loses the untrained decoder's
+  fraud signal; only some seeds then build more.
 
 ## Stage 3: two more fixed-vocab pretraining runs
 
@@ -153,7 +163,11 @@ fixed seed 1 minus old seed 1 +0.037 [+0.017, +0.057].
 - **Why pretraining helps only sometimes.** Next-token accuracy is the same in
   every run (0.847 to 0.854) and does not predict embedding quality. Something
   in the seed (initial weights or data order) decides whether the embeddings
-  carry fraud signal.
+  carry fraud signal, and it shows by step 1,000.
+- **Whether step 1,000 is a usable early check.** In all four runs with a
+  checkpoint curve, the score at step 1,000 put the runs in the same order as
+  the score at step 3,000. Four runs aren't enough to rely on it, but if it
+  holds, a poor seed could be dropped after a third of the training time.
 
 ## Limits
 
@@ -190,6 +204,11 @@ done
 .venv/bin/python $S pairs --out docs/results/settle-embedding-result.json \
   run1_seed1-random run1_seed2-random run1-run1_seed1 run1-run1_seed2 run1_seed2-run1_seed1 \
   run1_seed2-run2_seed2 run2_seed1-run1_seed1
+# checkpoint curves for the two old-id runs (5 head seeds each)
+for s in 1 2; do for st in 500 1000 1500 2000 2500 3000; do
+  .venv/bin/python $S embed --name o${s}_$st --model models/decoder-mac-3k-seed$s/checkpoints/epoch_0_step_$st --old-vocab
+  .venv/bin/python $S heads --names o${s}_$st --seeds 5 --no-preds --out docs/results/settle-checkpoints.json
+done; done
 .venv/bin/python scripts/plot_settle.py
 ```
 
