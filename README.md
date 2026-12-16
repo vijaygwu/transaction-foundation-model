@@ -94,7 +94,7 @@ brew install uv git-lfs libomp      # libomp is required by XGBoost on macOS
 git lfs install
 git clone https://github.com/vijaygwu/transaction-foundation-model.git
 cd transaction-foundation-model
-git lfs pull                         # the five model checkpoints (~520 MB)
+git lfs pull                         # the five checkpoints (~520 MB); a no-op if clone fetched them
 uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python -r requirements-mac.txt
 .venv/bin/jupyter notebook           # or run headless with papermill, below
@@ -127,6 +127,8 @@ over ten seeds the mean is 0.114 (see [Test A](#test-a-xgboost-as-in-notebook-05
 Expected numbers for notebook 05 with seed 2's embeddings aren't reported, and
 its single-seed numbers move from run to run; see
 [What notebook 05's benchmark can't show](#what-notebook-05s-benchmark-cant-show).
+Notebook 05's numbers correspond to Test A in the results; most findings use
+Test B.
 
 | # | Notebook | What it does | Time | Peak memory |
 |---|---|---|---|---|
@@ -196,11 +198,11 @@ They are for learning and experiments, not for scoring real transactions.
 
 | Claim | Test | Key number | Verdict | Details |
 |---|---|---|---|---|
-| Embeddings + a neural network beat raw features + XGBoost | B | All six Mac runs +0.078 to +0.241 AP | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
+| Embeddings + a neural network beat raw features + XGBoost | B | All six Mac runs +0.078 to +0.241 seed-averaged AP | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 3 of 6 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
 | A good seed can be spotted early or without labels | B | Step-1,000 check and 8 label-free measures | Not shown | [Seed luck](#dealing-with-seed-luck) |
-| Combining three seeds matches the best one | B | −0.007 [−0.024, +0.010] against the best | Shown, on one set of three | [Seed luck](#dealing-with-seed-luck) |
-| Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw: −0.020 to −0.046 AP | Not shown | [Test A](#test-a-xgboost-as-in-notebook-05) |
+| Combining three seeds is about as good as the best one | B | −0.007 [−0.024, +0.010] against the best | Not shown worse, on one set of three | [Seed luck](#dealing-with-seed-luck) |
+| Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw: −0.020 to −0.046 seed-averaged AP | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
 
 In short: embeddings help fraud detection only with a neural network reading
 them, much of that comes from the architecture rather than pretraining, and
@@ -237,7 +239,8 @@ Test B's different test rows. Don't compare numbers across the two tests.
 - **Intervals** are 95% paired bootstrap intervals over test transactions (1,000
   resamples). They cover which transactions happen to be in the test set, not
   the randomness of pretraining or of the heads, and no correction is made for
-  the 35 or so comparisons Test B makes (`diffs` and `mlp_pairs` in
+  Test B's 51 comparisons (33 against the raw-feature and token baselines, 18
+  between neural-network heads: `diffs` and `mlp_pairs` in
   [`settle-embedding-result.json`](docs/results/settle-embedding-result.json)),
   so treat ones that only just exclude zero with care.
 
@@ -268,15 +271,15 @@ interval. **Verdict** is "Better" or "Worse" when the interval excludes zero and
 | Old-id seed 1 | Old | 1 | No | 0.148 | 0.164 | −0.028 [−0.051, −0.005] | Worse, narrowly¹ |
 
 ¹ 98.9% of bootstrap resamples fall below zero (`p_le_0` in the JSON), a
-one-sided p of about 0.011. With Test B's 35 or so comparisons corrected for, it
+one-sided p of about 0.011. With Test B's 51 comparisons corrected for, it
 would not count as worse.
 
 - **Embeddings + a neural network beat raw features + XGBoost.** All six Mac
-  runs score above XGBoost on the raw features (0.086), by +0.078 to +0.241,
-  with intervals above zero. That changes the model as well as the input. The
+  runs score above XGBoost on the raw features (0.086), by +0.078 to +0.241 in
+  seed-averaged AP, with intervals above zero. That changes the model as well as the input. The
   like-for-like comparison, the same network learning its own vectors from the
   raw tokens with no decoder, scores 0.116, and every Mac run beats that too, by
-  +0.028 to +0.191. A neural network on the raw columns wasn't tested.
+  +0.028 to +0.191 in seed-averaged AP. A neural network on the raw columns wasn't tested.
 - **Much of that comes from the decoder's structure.** The untrained decoder
   scores 0.171 on its own.
 - **Pretraining adds to it in half the runs.** Three runs beat the untrained
@@ -339,10 +342,13 @@ tracked).
 | Test A fraud AP, embeddings only, notebook 05's XGBoost settings | 0.015 ± 0.002 | 0.034 ± 0.008 | 0.021 ± 0.001 |
 | Test A fraud AP, embeddings only, tuned XGBoost settings | 0.016 ± 0.002 | 0.072 ± 0.005 | 0.029 ± 0.004 |
 | Test A fraud AP, raw + embeddings, notebook 05's settings | 0.078 ± 0.027 | 0.060 ± 0.020 | 0.046 ± 0.020 |
+| Raw + embeddings minus raw, seed-averaged, paired bootstrap | −0.020 [−0.047, −0.000] | −0.034 [−0.062, −0.011] | −0.046 [−0.079, −0.019] |
 
 For comparison, raw features alone score 0.114 ± 0.027 on Test A with notebook
 05's settings, and 0.084 ± 0.031 tuned: higher than any embeddings-only number,
-and adding embeddings to raw features lowers the score.
+and adding embeddings to raw features lowers the score (for the shipped model the
+interval only just reaches zero). The last row is computed on seed-averaged
+predictions, so it is not the difference of the mean rows.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/results-dark.png">
@@ -407,7 +413,9 @@ Before you start:
   `--old-vocab`.
 
 The steps below take about 4 hours on an M5 Pro, most of it the two
-history-embedding extractions.
+history-embedding extractions. They write over the committed numbers in
+`docs/results/*.json`, so `git diff docs/results/` afterwards shows how your run
+compares; point `--out` elsewhere to keep them.
 
 ```bash
 PY=.venv/bin/python
