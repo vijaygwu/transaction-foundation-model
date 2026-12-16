@@ -4,14 +4,28 @@
 NVIDIA's
 [developer example](https://github.com/NVIDIA-AI-Blueprints/transaction-foundation-model).**
 
-It pretrains a small decoder-only transformer (~29M
-parameters) on tokenized card transactions, extracts embeddings, and tests them
-on fraud detection with XGBoost. All five notebooks run on an Apple Silicon Mac
-with no NVIDIA GPU. The same code still uses RAPIDS, CUDA and NeMo when it finds
-them.
+It pretrains a small decoder-only transformer (~29M parameters) on tokenized
+card transactions, extracts embeddings, and tests them on fraud detection. All
+five notebooks run on an Apple Silicon Mac with no NVIDIA GPU. The same code
+still uses RAPIDS, CUDA and NeMo when it finds them. It's for anyone who wants to
+study or extend NVIDIA's example without a data-center GPU.
 
 This repo is based on NVIDIA's code (Apache 2.0). It is not maintained by or
 affiliated with NVIDIA.
+
+**Key findings**
+
+- **Pretraining works on a Mac.** A full run takes about 7 hours on an M5 Pro
+  and predicts the next token 85% of the time.
+- **Two bugs in the original are found and fixed here.** NVIDIA's shipped
+  checkpoint copies its input instead of predicting the next token (0.8%
+  next-token accuracy), and two tokens shared an id.
+- **The embeddings carry fraud signal, but pretraining isn't the whole reason.**
+  With a small neural network on top, every Mac run beats XGBoost on raw
+  features. But an untrained decoder does too, and only half the Mac runs beat it.
+- **Which run comes out good is down to the random seed,** and nothing cheap
+  predicts it. Train three seeds and average their fraud scores
+  ([details](#dealing-with-seed-luck)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.svg">
@@ -22,9 +36,9 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
 [below](#running-on-an-nvidia-gpu).
 
 **Contents:** [What's different](#whats-different-from-nvidias-original) ·
-[Quickstart on a Mac](#quickstart-on-a-mac) · [Results](#results) ·
-[Running on an NVIDIA GPU](#running-on-an-nvidia-gpu) · [Repo map](#repo-map) ·
-[Known issues](#known-issues) · [Model architecture](#model-architecture) ·
+[Known issues](#known-issues) · [Quickstart on a Mac](#quickstart-on-a-mac) ·
+[Results](#results) · [Running on an NVIDIA GPU](#running-on-an-nvidia-gpu) ·
+[Repo map](#repo-map) · [Model architecture](#model-architecture) ·
 [Software](#software) · [Credits and license](#credits-and-license) ·
 [Contributing](#contributing)
 
@@ -33,20 +47,52 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
 | Change | Details |
 |---|---|
 | Runs on a Mac | pandas, NumPy and scikit-learn stand in for cuDF, CuPy and cuML; training runs on the Mac GPU (MPS); XGBoost runs on CPU |
-| Label-shift bug found | NVIDIA's shipped checkpoint copies its input instead of predicting the next token. The Mac trainer fixes this; NVIDIA's training path still has it |
-| Token id collision fixed | `MONTH_12` and `CARD_0` shared an id. Fixed, with a test |
-| Four trained models included | 3,000 steps each, about 7 hours on an M5 Pro; download them with `git lfs pull` |
-| Three extra fraud evaluations | Scripts and write-ups in [`docs/results/`](docs/results/) |
+| Label-shift bug found | NVIDIA's shipped checkpoint copies its input instead of predicting the next token. The Mac trainer fixes this; NVIDIA's training path still has it ([details](#known-issues)) |
+| Token id collision fixed | `MONTH_12` and `CARD_0` shared an id. Fixed, with a test ([details](#known-issues)) |
+| Four Mac-trained models included | 3,000 steps each, about 7 hours each on an M5 Pro, downloaded with Git LFS alongside NVIDIA's checkpoint ([list](#trained-models-in-this-repo)) |
+| More fraud evaluations | Ten-seed and full-split evaluations, a neural-network head test, and four studies of seed variation, each with a plan written first ([`docs/plans/`](docs/plans/)) and a write-up ([`docs/results/`](docs/results/)) |
 
-Details on both bugs are under [Known issues](#known-issues).
+## Known issues
+
+- **The shipped checkpoint copies its input.** `models/decoder-foundation-model`
+  predicts the *current* token at every position (argmax = input token 100% of
+  the time; next-token accuracy 0.8%). `src/clm_data.py` sets
+  `labels = input_ids` and expects the model to shift them, but NeMo's
+  `MaskedCrossEntropy` compares logits and labels position by position. The Mac
+  training script shifts explicitly, and notebook 03 includes a check for this.
+  The NVIDIA path still has the bug.
+- **Fixed: `MONTH_12` and `CARD_0` shared token id 2179.** The vocabulary gave
+  each token id = block offset + raw value, and months start at 1, so the month
+  block overran into the card block. Ids are now assigned by rank within each
+  block, and building a vocabulary with a duplicate id raises an error
+  (`tests/test_vocab.py`). Only the 12 month ids change (each moves down by
+  one).
+- **Older checkpoints expect the old month ids.** That covers NVIDIA's shipped
+  checkpoint and Mac run 1. To use them in notebooks 04 and 05, check out commit
+  `148aa2d` or earlier. The evaluation scripts take `--old-vocab` instead.
+- **XGBoost scores vary on CPU.** XGBoost draws different random numbers on CPU
+  than on GPU, and the 100k evaluation sample holds only 112 test frauds, so
+  average precision moves a lot between seeds.
+- **Merchant hashing matches cuDF.** The CPU path computes
+  `murmur3(name) + 0x9e3779b9`, which is what `cudf.Series.hash_values()`
+  returns, so merchant tokens line up with the pretrained checkpoint.
+- **Notebook 04 pads inputs to 16 tokens on the Mac, not 128.** Each input is
+  14 tokens (`<bos>`, 12 fields, `<eos>`), so the embeddings come out identical
+  (max difference 0.0), and the run is about 10x faster.
 
 ## Quickstart on a Mac
+
+**You need** an Apple silicon Mac with at least 32 GB of memory (notebook 02
+peaks at about 19 GB), [Homebrew](https://brew.sh), and about 15 GB of free disk.
 
 ### Setup (once)
 
 ```bash
 brew install uv git-lfs libomp      # libomp is required by XGBoost on macOS
-git lfs install && git lfs pull      # the five trained models (~520 MB)
+git lfs install
+git clone https://github.com/vijaygwu/transaction-foundation-model.git
+cd transaction-foundation-model
+git lfs pull                         # the five model checkpoints (~520 MB)
 uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python -r requirements-mac.txt
 .venv/bin/jupyter notebook           # or run headless with papermill, below
@@ -62,12 +108,15 @@ for nb in 01_dataset_baseline 02_seq_preproc_tokenization 03_foundation_model_tr
 done
 ```
 
+Notebook 04 embeds with Mac run 2 (`models/decoder-mac-3k-fixed`) unless
+`TFM_MODEL_DIR` names another model folder.
+
 | # | Notebook | What it does | Time | Peak memory |
 |---|---|---|---|---|
 | 1 | `01_dataset_baseline.ipynb` | Loads the TabFormer data, splits it by date, trains an XGBoost baseline | ~1 min | ~12 GB |
 | 2 | `02_seq_preproc_tokenization.ipynb` | Builds the tokenizer and the tokenized training text | ~2 min | ~19 GB |
 | 3 | `03_foundation_model_training.ipynb` | Runs a 30-step training demo and checks the model isn't copying its input | ~5 min | ~15 GB |
-| 4 | `04_inference_embedding_extraction.ipynb` | Extracts 512-dimensional embeddings for ~1.2M transactions | ~5 min | |
+| 4 | `04_inference_embedding_extraction.ipynb` | Extracts 512-dimensional embeddings for ~1.2M transactions | ~5 min | not measured |
 | 5 | `05_xgboost_fraud_detection.ipynb` | Compares XGBoost on raw features, embeddings, and both | ~1–2 min | ~7 GB |
 
 Times were measured on an M5 Pro with 48 GB. Notebook 01 downloads the
@@ -75,8 +124,9 @@ TabFormer data (~280 MB compressed, 2.35 GB unpacked) the first time.
 
 ### Train a full model
 
-A full run is 3,000 steps × 16 sequences × 4,096 tokens, about 0.75 of a pass
-over the training data. It takes about **7 hours** at about 8k tokens/s:
+A full run is 3,000 steps × 16 sequences × 4,096 tokens = 197M tokens, about
+0.78 of a pass over the ~254M-token training corpus. It takes about **7 hours**
+at about 8k tokens/s and peaks at about 15 GB of GPU memory:
 
 ```bash
 .venv/bin/python scripts/train_decoder_model_mac.py -c configs/pretrain_financial_decoder.yaml \
@@ -84,94 +134,123 @@ over the training data. It takes about **7 hours** at about 8k tokens/s:
   --validation_dataset.data_path data/decoder_corpus/val_corpus.txt \
   --step_scheduler.max_steps 3000 --step_scheduler.val_every_steps 250 \
   --step_scheduler.ckpt_every_steps 500 --val_batches 32 --log_every 10 \
-  --output_dir models/my-decoder
+  --rng.seed 42 --output_dir models/my-decoder
 ```
 
 Then re-run notebooks 04 and 05 with `TFM_MODEL_DIR=models/my-decoder` set
 in the environment. Notebook 04 re-extracts embeddings whenever the model
-differs from the one that made the cached ones.
+differs from the one that made the cached ones. Seed 42 is the config's
+default; since the seed decides a lot (see [Results](#results)), consider
+training two more with `--rng.seed 1` and `--rng.seed 2`.
 
 ### Trained models in this repo
 
-You can skip training. `git lfs pull` downloads five models:
+You can skip training. `git lfs pull` downloads five checkpoints, four of them
+trained on a Mac:
 
 | Folder | What it is | Token ids |
 |---|---|---|
-| `models/decoder-mac-3k-fixed/` | Mac run 2, the one to use (116 MB) | Current |
-| `models/decoder-mac-3k-fixed-seed1/`, `-seed2/` | Run 2's config with training seeds 1 and 2; seed 2 gave the best fraud embeddings of the fixed-id runs (116 MB each) | Current |
+| `models/decoder-mac-3k-fixed/` | Mac run 2: the reference run with current ids, and notebook 04's default (116 MB) | Current |
+| `models/decoder-mac-3k-fixed-seed1/`, `-seed2/` | Run 2's config with training seeds 1 and 2. Seed 2 gives the best fraud embeddings of the three in the head test (116 MB each) | Current |
 | `models/decoder-mac-3k/` | Mac run 1, kept so the results can be reproduced (116 MB) | Old; see [Known issues](#known-issues) |
 | `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (56 MB) | Old |
 
-To use run 2 in notebooks 04 and 05, set
-`TFM_MODEL_DIR=models/decoder-mac-3k-fixed`.
+For fraud embeddings, run 2 is not the best choice: use seed 2, or average all
+three as described in [Dealing with seed luck](#dealing-with-seed-luck).
 
-All four Mac models were trained only on IBM's synthetic TabFormer transactions.
+The two old-id seed runs in the results (seeds 1 and 2 with run 1's ids) are not
+included, to keep the download small. To recreate them, train with `--rng.seed 1`
+or `2` from a worktree at commit `148aa2d`, as in
+[`docs/plans/old-vocab-arm.md`](docs/plans/old-vocab-arm.md).
+
+All Mac models were trained only on IBM's synthetic TabFormer transactions.
 They are for learning and experiments, not for scoring real transactions.
 
 ## Results
 
-Mac runs 1 and 2 used the same config and seed. Run 2 is run 1 plus the token
-id fix.
+Two fraud tests appear below, and their numbers differ by about ten times.
+Don't compare across them:
+
+| | Test A: XGBoost | Test B: neural-network head |
+|---|---|---|
+| Reads the embeddings with | XGBoost, as in notebook 05 | A three-layer network |
+| Test transactions scored | 100k sample, 112 frauds | Full test split, 2,724 frauds |
+| Repeats | 10 XGBoost seeds | 10 head seeds |
+| Used for | The first comparison of runs 1 and 2 | Everything from [Do the embeddings help with fraud?](#do-the-embeddings-help-with-fraud) on |
+
+Both report **fraud AP** (average precision): the area under the precision-recall
+curve, from 0 to 1, higher is better. Guessing at random scores the share of
+fraud, about 0.001 here.
+
+### Training and Test A
+
+Mac runs 1 and 2 used the same config and seed (42). Run 2 is run 1 plus the
+token id fix.
 
 | | Shipped (NVIDIA) | Mac run 1 (old ids) | Mac run 2 (fixed ids) |
 |---|---|---|---|
 | Validation loss | — (copies input) | 0.4837 | 0.4803 |
 | Next-token accuracy | 0.008 | 0.851 | 0.854 |
-| Fraud AP, embeddings only, notebook 05's XGBoost settings | 0.015 ± 0.002 | 0.034 ± 0.008 | 0.021 ± 0.001 |
-| Fraud AP, embeddings only, tuned XGBoost settings | 0.016 ± 0.002 | 0.072 ± 0.005 | 0.029 ± 0.004 |
+| Test A fraud AP, notebook 05's XGBoost settings | 0.015 ± 0.002 | 0.034 ± 0.008 | 0.021 ± 0.001 |
+| Test A fraud AP, tuned XGBoost settings | 0.016 ± 0.002 | 0.072 ± 0.005 | 0.029 ± 0.004 |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/results-dark.png">
   <img src="assets/results-light.png" alt="Next-token accuracy and embeddings-only fraud average precision for the shipped model and both Mac runs">
 </picture>
 
-How to read the table and chart:
-
 - **Next-token accuracy** is how often the model's top guess for the next token
   is right, on held-out validation sequences.
-- **Fraud AP** is average precision: the area under the precision-recall curve,
-  from 0 to 1, higher is better. A model that guesses at random scores about
-  0.001 here, the share of test transactions that are fraud.
-- Both AP rows train XGBoost on the embeddings alone and score the 100k test
-  sample (112 frauds), mean ± std over 10 seeds. "Tuned" picks XGBoost settings
-  from a 12-configuration search on validation AP.
+- **The AP rows** train XGBoost on the embeddings alone, mean ± std over 10
+  seeds (`scripts/eval_embedding_robustness.py`). The first row uses notebook
+  05's XGBoost settings; "tuned" picks them from a 12-configuration search on
+  validation AP.
 
-**What holds up.** Training on the Mac works: the model predicts the next token
-85% of the time, against 0.8% for the shipped checkpoint. The Mac-trained
-embeddings also carry more fraud signal on their own than the shipped model's.
+Training on the Mac works: the model predicts the next token 85% of the time,
+against 0.8% for the shipped checkpoint. The Mac embeddings also carry more fraud
+signal on their own than the shipped model's.
 
 ### Do the embeddings help with fraud?
 
-Yes, when a small neural network reads them instead of XGBoost, and when every
-test fraud is scored. Pretraining itself is less clearly the reason.
+Yes, when a small neural network reads them instead of XGBoost (Test B).
+Pretraining itself is less clearly the reason.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/fraud-heads-dark.png">
   <img src="assets/fraud-heads-light.png" alt="Fraud average precision from embeddings alone with a small neural-network head. the three old-id Mac runs score 0.287, 0.262 and 0.148, the three fixed-id Mac runs 0.219, 0.180 and 0.157, an untrained decoder 0.171, tokens with no decoder 0.116, the shipped NVIDIA model 0.105 and raw features with XGBoost 0.086">
 </picture>
 
-This test scores all 2,724 test frauds, not the 112 in the 100k sample. The
-head is a three-layer network trained on the embeddings alone, 10 seeds.
+Six Mac runs, Test B. "Fraud AP" is the mean over the 10 head seeds. "Minus
+untrained" compares with a decoder that has random weights and was never trained
+(mean AP 0.171): a paired bootstrap on the seed-averaged scores, with its 95%
+interval.
+
+| Run | Token ids | Seed | In this repo | Fraud AP | Minus untrained | Verdict |
+|---|---|---|---|---|---|---|
+| Run 1 | Old | 42 | Yes | 0.287 | +0.136 [+0.108, +0.165] | Better |
+| Old-id seed 2 | Old | 2 | No | 0.262 | +0.102 [+0.077, +0.131] | Better |
+| Fixed seed 2 | Current | 2 | Yes | 0.219 | +0.053 [+0.029, +0.078] | Better |
+| Fixed seed 1 | Current | 1 | Yes | 0.180 | +0.010 [−0.015, +0.034] | Same |
+| Run 2 | Current | 42 | Yes | 0.157 | −0.020 [−0.043, +0.004] | Same |
+| Old-id seed 1 | Old | 1 | No | 0.148 | −0.028 [−0.051, −0.005] | Worse |
 
 - **Embeddings beat raw features.** All six Mac runs score above XGBoost on
-  the raw features (0.086), by +0.078 to +0.241, with 95% intervals above zero.
-- **Much of that comes from the decoder's structure.** A decoder with random
-  weights, never trained, scores 0.171.
-- **Pretraining adds to it in some runs only.** Of six Mac runs, three clearly
-  beat the untrained decoder, two are indistinguishable from it and one is
-  below it.
-- **The training seed matters more than the token-id fix.** Three runs with the
-  old ids (where `MONTH_12` and `CARD_0` shared an id) scored 0.287, 0.262 and
-  0.148; three with fixed ids scored 0.219, 0.180 and 0.157. The ranges
-  overlap, so whether the fix changed embedding quality is not shown. Run 1's
-  0.287 is the top of that spread.
+  the raw features (0.086), by +0.078 to +0.241 on the seed-averaged scores,
+  with 95% intervals above zero.
+- **Much of that comes from the decoder's structure.** The untrained decoder
+  scores 0.171 on its own.
+- **Pretraining adds to it in half the runs.** Three runs beat the untrained
+  decoder, two are indistinguishable from it and one is below it.
+- **The training seed matters more than the token-id fix.** The old-id runs
+  span 0.148 to 0.287 and the fixed-id runs 0.157 to 0.219. The ranges overlap,
+  so whether the fix changed embedding quality is not shown.
 - **Next-token accuracy doesn't predict any of this.** It is 0.847 to 0.854 in
   every Mac run.
 
-#### Dealing with seed luck
+### Dealing with seed luck
 
-Half of the Mac runs so far came out good, and there's no cheap way to tell
-which ones before scoring them on fraud labels:
+Three of six runs beat the untrained decoder, and there's no cheap way to tell
+which before scoring them on fraud labels:
 
 - **Not early:** the fraud score at step 1,000 doesn't reliably predict the final
   one ([`early-check.md`](docs/results/early-check.md)).
@@ -183,10 +262,12 @@ which ones before scoring them on fraud labels:
   highest on both ([`field-probe.md`](docs/results/field-probe.md)).
 
 What works is insurance: **train three seeds and average their fraud scores.**
-Averaging the three fixed-id runs scores 0.232, close to the best of them (0.244),
-without knowing in advance which one that is. Combining poor runs doesn't make
-them good, so the mix needs at least one good seed
-([`seed-ensemble.md`](docs/results/seed-ensemble.md)).
+For the three fixed-id runs, averaging their heads' scores gives an AP of 0.232,
+against 0.244 for the best run (seed 2) scored the same way, without knowing in
+advance which run that is. Averaging poor runs doesn't make them good, so the mix
+needs at least one good seed ([`seed-ensemble.md`](docs/results/seed-ensemble.md)).
+These two numbers, like the differences in the table, use the seed-averaged
+scores, which run higher than the per-seed means (0.219 for seed 2).
 
 Details, intervals and the score at each training checkpoint:
 [`settle-embedding-result.md`](docs/results/settle-embedding-result.md). The
@@ -265,6 +346,8 @@ required history features to beat raw features before any embedding was scored
 on the new rows, and they didn't, so the embedding steps
 (`eval_full.py embed-single` and `embed-hist`) were never run.
 
+The seed studies (early check, seed averaging, geometry and probes) reuse the
+embeddings from the head test; their commands are in each write-up and plan.
 Each script's docstring lists its other options. The plans behind each
 evaluation are in [`docs/plans/`](docs/plans/).
 
@@ -310,8 +393,9 @@ NVIDIA's diagram of the original pipeline:
 | `src/clm_data.py`, `src/decoder_inference.py` | Training data loading and embedding extraction |
 | `scripts/train_decoder_model_mac.py` | Trainer for the Mac GPU (MPS) |
 | `scripts/train_decoder_model.py` | NVIDIA's NeMo trainer |
-| `scripts/eval_*.py`, `scripts/extract_history_embeddings.py` | The three extra fraud evaluations |
-| `scripts/eval_embedding_heads.py`, `scripts/settle_embeddings.py`, `scripts/plot_settle.py` | The neural-network head test, its baselines and its charts |
+| `scripts/eval_*.py`, `scripts/extract_history_embeddings.py` | The ten-seed, card-history and full-split XGBoost evaluations |
+| `scripts/eval_embedding_heads.py`, `scripts/settle_embeddings.py`, `scripts/plot_settle.py` | The neural-network head test (Test B), its baselines, seed averaging (`combine`) and its charts |
+| `scripts/seed_diagnostics.py`, `scripts/field_probe.py` | The label-free checks for telling good seeds from poor ones |
 | `scripts/draw_pipeline.py`, `scripts/plot_results.py` | Redraw the README's pipeline diagram and results chart, in light and dark versions |
 | `models/` | The four Mac-trained models and NVIDIA's shipped checkpoint (Git LFS) |
 | `tests/test_vocab.py` | Checks that no two tokens share an id |
@@ -320,34 +404,6 @@ NVIDIA's diagram of the original pipeline:
 | `docs/plans/` | The plan written before each piece of work |
 | `docs/class-explainer.html` | An illustrated explainer of the model for undergraduates; download it and open it in a browser |
 | `requirements-mac.txt` | Pinned Mac dependencies |
-
-## Known issues
-
-- **The shipped checkpoint copies its input.** `models/decoder-foundation-model`
-  predicts the *current* token at every position (argmax = input token 100% of
-  the time; next-token accuracy 0.8%). `src/clm_data.py` sets
-  `labels = input_ids` and expects the model to shift them, but NeMo's
-  `MaskedCrossEntropy` compares logits and labels position by position. The Mac
-  training script shifts explicitly, and notebook 03 includes a check for this.
-  The NVIDIA path still has the bug.
-- **Fixed: `MONTH_12` and `CARD_0` shared token id 2179.** The vocabulary gave
-  each token id = block offset + raw value, and months start at 1, so the month
-  block overran into the card block. Ids are now assigned by rank within each
-  block, and building a vocabulary with a duplicate id raises an error
-  (`tests/test_vocab.py`). Only the 12 month ids change (each moves down by
-  one).
-- **Older checkpoints expect the old month ids.** That covers NVIDIA's shipped
-  checkpoint and Mac run 1. To use them in notebooks 04 and 05, check out commit
-  `148aa2d` or earlier. The evaluation scripts take `--old-vocab` instead.
-- **XGBoost scores vary on CPU.** XGBoost draws different random numbers on CPU
-  than on GPU, and the 100k evaluation samples hold only about 100 frauds each,
-  so average precision moves a lot between seeds.
-- **Merchant hashing matches cuDF.** The CPU path computes
-  `murmur3(name) + 0x9e3779b9`, which is what `cudf.Series.hash_values()`
-  returns, so merchant tokens line up with the pretrained checkpoint.
-- **Notebook 04 pads inputs to 16 tokens on the Mac, not 128.** Each row has
-  only 14 real tokens, so the embeddings come out identical (max difference
-  0.0), and the run is about 10x faster.
 
 ## Model architecture
 
@@ -363,7 +419,8 @@ NVIDIA's diagram of the original pipeline:
 | Normalization | RMSNorm |
 | Vocabulary | 6,251 domain-specific tokens |
 
-Each transaction becomes 13 tokens: 12 fields plus a separator. To change the
+In the training text each transaction is 13 tokens: 12 fields plus `<sep>`. For
+embedding, one transaction is wrapped as `<bos>`, its 12 fields and `<eos>`. To change the
 model, edit `configs/pretrain_financial_decoder.yaml`. To fit a different
 transaction schema, add or replace components in `src/tokenizer/`.
 
