@@ -7,7 +7,8 @@ NVIDIA's
 It pretrains a small decoder-only transformer (~29M parameters) on tokenized
 card transactions, extracts embeddings, and tests them on fraud detection. All
 five notebooks run on an Apple Silicon Mac with no NVIDIA GPU. The same code
-still uses RAPIDS, CUDA and NeMo when it finds them. It's for anyone who wants to
+still uses RAPIDS, CUDA and NeMo when it finds them, though the port itself
+hasn't been tested on an NVIDIA GPU. It's for anyone who wants to
 study or extend NVIDIA's example without a data-center GPU.
 
 This repo is based on NVIDIA's code (Apache 2.0). It is not maintained by or
@@ -16,15 +17,18 @@ affiliated with NVIDIA.
 **Key findings**
 
 - **Pretraining works on a Mac.** A full run takes about 7 hours on an M5 Pro
-  and predicts the next token 85% of the time.
+  and predicts the next token 85% of the time, against 0.8% for NVIDIA's
+  shipped checkpoint.
 - **Two bugs in the original are found and fixed here.** NVIDIA's shipped
   checkpoint copies its input instead of predicting the next token (0.8%
   next-token accuracy), and two tokens shared an id.
 - **The embeddings carry fraud signal, but pretraining isn't the whole reason.**
-  With a small neural network on top, every Mac run beats XGBoost on raw
-  features. But an untrained decoder does too, and only half the Mac runs beat it.
+  With a small neural network on top, every Mac run beats both XGBoost on raw
+  features and the same network learning from the raw tokens. But an untrained
+  decoder does too, and only half the Mac runs beat it.
 - **Which run comes out good is down to the random seed,** and nothing cheap
-  predicts it. Train three seeds and average their fraud scores
+  predicts it. Training three seeds and averaging their fraud scores is the
+  safest bet so far, based on one set of three
   ([details](#dealing-with-seed-luck)).
 
 <picture>
@@ -47,6 +51,8 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
 | Change | Details |
 |---|---|
 | Runs on a Mac | pandas, NumPy and scikit-learn stand in for cuDF, CuPy and cuML; training runs on the Mac GPU (MPS); XGBoost runs on CPU |
+| Same tokens as on a GPU | The CPU path hashes merchant names as `murmur3(name) + 0x9e3779b9`, which is what `cudf.Series.hash_values()` returns, so merchant tokens match the pretrained checkpoint |
+| Shorter padding in notebook 04 | Inputs are padded to 16 tokens, not 128. Each input is 14 tokens (`<bos>`, 12 fields, `<eos>`), so the embeddings are identical (max difference 0.0) and extraction is about 10x faster |
 | Label-shift bug found | NVIDIA's shipped checkpoint copies its input instead of predicting the next token. The Mac trainer fixes this; NVIDIA's training path still has it ([details](#known-issues)) |
 | Token id collision fixed | `MONTH_12` and `CARD_0` shared an id. Fixed, with a test ([details](#known-issues)) |
 | Four Mac-trained models included | 3,000 steps each, about 7 hours each on an M5 Pro, downloaded with Git LFS alongside NVIDIA's checkpoint ([list](#trained-models-in-this-repo)) |
@@ -73,12 +79,6 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
 - **XGBoost scores vary on CPU.** XGBoost draws different random numbers on CPU
   than on GPU, and the 100k evaluation sample holds only 112 test frauds, so
   average precision moves a lot between seeds.
-- **Merchant hashing matches cuDF.** The CPU path computes
-  `murmur3(name) + 0x9e3779b9`, which is what `cudf.Series.hash_values()`
-  returns, so merchant tokens line up with the pretrained checkpoint.
-- **Notebook 04 pads inputs to 16 tokens on the Mac, not 128.** Each input is
-  14 tokens (`<bos>`, 12 fields, `<eos>`), so the embeddings come out identical
-  (max difference 0.0), and the run is about 10x faster.
 
 ## Quickstart on a Mac
 
@@ -98,6 +98,13 @@ uv pip install --python .venv/bin/python -r requirements-mac.txt
 .venv/bin/jupyter notebook           # or run headless with papermill, below
 ```
 
+To run the tests (they check, among other things, that no two tokens share an id):
+
+```bash
+uv pip install --python .venv/bin/python pytest
+.venv/bin/python -m pytest tests/
+```
+
 ### Run the notebooks in order
 
 ```bash
@@ -109,7 +116,15 @@ done
 ```
 
 Notebook 04 embeds with Mac run 2 (`models/decoder-mac-3k-fixed`) unless
-`TFM_MODEL_DIR` names another model folder.
+`TFM_MODEL_DIR` names another model folder. Run 2 is the default because it is
+the reference run, trained with the config's own seed; it isn't the best of the
+Mac runs at fraud (see [Trained models](#trained-models-in-this-repo)).
+
+**What success looks like:** notebook 03 prints `PASS: the model scores the next
+token higher than the current one`, and notebook 05 ends with a results summary
+in which raw features score a test AP of about 0.06. Notebook 05's single-seed
+numbers move from run to run; see
+[What notebook 05's benchmark can't show](#what-notebook-05s-benchmark-cant-show).
 
 | # | Notebook | What it does | Time | Peak memory |
 |---|---|---|---|---|
@@ -153,7 +168,7 @@ trained on a Mac:
 | `models/decoder-mac-3k-fixed/` | Mac run 2: the reference run with current ids, and notebook 04's default (116 MB) | Current |
 | `models/decoder-mac-3k-fixed-seed1/`, `-seed2/` | Run 2's config with training seeds 1 and 2. Seed 2 gives the best fraud embeddings of the three in the head test (116 MB each) | Current |
 | `models/decoder-mac-3k/` | Mac run 1, kept so the results can be reproduced (116 MB) | Old; see [Known issues](#known-issues) |
-| `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (56 MB) | Old |
+| `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (58 MB) | Old |
 
 For fraud embeddings, run 2 is not the best choice: use seed 2, or average all
 three as described in [Dealing with seed luck](#dealing-with-seed-luck).
@@ -174,13 +189,16 @@ Don't compare across them:
 | | Test A: XGBoost | Test B: neural-network head |
 |---|---|---|
 | Reads the embeddings with | XGBoost, as in notebook 05 | A three-layer network |
-| Test transactions scored | 100k sample, 112 frauds | Full test split, 2,724 frauds |
+| Trained on | 1M balanced training rows (24,924 frauds) | The same 1M rows |
+| Test transactions scored | 100k sample, 112 frauds | Every test fraud (2,724) plus 10% of legitimate rows, weighted ×10 |
+| Metric | AP | Weighted AP |
 | Repeats | 10 XGBoost seeds | 10 head seeds |
 | Used for | The first comparison of runs 1 and 2 | Everything from [Do the embeddings help with fraud?](#do-the-embeddings-help-with-fraud) on |
 
 Both report **fraud AP** (average precision): the area under the precision-recall
 curve, from 0 to 1, higher is better. Guessing at random scores the share of
-fraud, about 0.001 here.
+fraud, about 0.001 here. Test B weights its legitimate rows so that its AP
+estimates the full test split's.
 
 ### Training and Test A
 
@@ -200,7 +218,9 @@ token id fix.
 </picture>
 
 - **Next-token accuracy** is how often the model's top guess for the next token
-  is right, on held-out validation sequences.
+  is right, at every position of held-out validation sequences. Fields always
+  come in the same order, so part of it is easy (the `<sep>` token, or which
+  field comes next); it mainly shows the model predicts rather than copies.
 - **The AP rows** train XGBoost on the embeddings alone, mean ± std over 10
   seeds (`scripts/eval_embedding_robustness.py`). The first row uses notebook
   05's XGBoost settings; "tuned" picks them from a 12-configuration search on
@@ -220,27 +240,35 @@ Pretraining itself is less clearly the reason.
   <img src="assets/fraud-heads-light.png" alt="Fraud average precision from embeddings alone with a small neural-network head. the three old-id Mac runs score 0.287, 0.262 and 0.148, the three fixed-id Mac runs 0.219, 0.180 and 0.157, an untrained decoder 0.171, tokens with no decoder 0.116, the shipped NVIDIA model 0.105 and raw features with XGBoost 0.086">
 </picture>
 
-Six Mac runs, Test B. "Fraud AP" is the mean over the 10 head seeds. "Minus
-untrained" compares with a decoder that has random weights and was never trained
-(mean AP 0.171): a paired bootstrap on the seed-averaged scores, with its 95%
-interval.
+Six Mac runs, Test B. Two kinds of number appear:
+
+- **Fraud AP** is the mean over the 10 head seeds.
+- **Minus untrained** compares with a decoder that has random weights and was
+  never trained. It is a paired bootstrap with a 95% interval, computed on the
+  scores averaged over head seeds first. Averaged scores give higher APs (0.190
+  for the untrained decoder, against its per-seed mean of 0.171), so this column
+  is not the AP column minus 0.171.
+- **Verdict:** "Better" or "Worse" when the interval excludes zero; "Can't tell"
+  when it includes zero.
 
 | Run | Token ids | Seed | In this repo | Fraud AP | Minus untrained | Verdict |
 |---|---|---|---|---|---|---|
 | Run 1 | Old | 42 | Yes | 0.287 | +0.136 [+0.108, +0.165] | Better |
 | Old-id seed 2 | Old | 2 | No | 0.262 | +0.102 [+0.077, +0.131] | Better |
 | Fixed seed 2 | Current | 2 | Yes | 0.219 | +0.053 [+0.029, +0.078] | Better |
-| Fixed seed 1 | Current | 1 | Yes | 0.180 | +0.010 [−0.015, +0.034] | Same |
-| Run 2 | Current | 42 | Yes | 0.157 | −0.020 [−0.043, +0.004] | Same |
+| Fixed seed 1 | Current | 1 | Yes | 0.180 | +0.010 [−0.015, +0.034] | Can't tell |
+| Run 2 | Current | 42 | Yes | 0.157 | −0.020 [−0.043, +0.004] | Can't tell |
 | Old-id seed 1 | Old | 1 | No | 0.148 | −0.028 [−0.051, −0.005] | Worse |
 
 - **Embeddings beat raw features.** All six Mac runs score above XGBoost on
   the raw features (0.086), by +0.078 to +0.241 on the seed-averaged scores,
-  with 95% intervals above zero.
+  with 95% intervals above zero. The fairer comparison, the same network learning
+  its own vectors from the raw tokens with no decoder, scores 0.116, and every
+  Mac run beats that too, by +0.028 to +0.191, with intervals above zero.
 - **Much of that comes from the decoder's structure.** The untrained decoder
   scores 0.171 on its own.
 - **Pretraining adds to it in half the runs.** Three runs beat the untrained
-  decoder, two are indistinguishable from it and one is below it.
+  decoder, two can't be told apart from it and one is below it.
 - **The training seed matters more than the token-id fix.** The old-id runs
   span 0.148 to 0.287 and the fixed-id runs 0.157 to 0.219. The ranges overlap,
   so whether the fix changed embedding quality is not shown.
@@ -261,10 +289,12 @@ which before scoring them on fraud labels:
   fields and the card's recent behaviour don't either; one poor run scores
   highest on both ([`field-probe.md`](docs/results/field-probe.md)).
 
-What works is insurance: **train three seeds and average their fraud scores.**
-For the three fixed-id runs, averaging their heads' scores gives an AP of 0.232,
-against 0.244 for the best run (seed 2) scored the same way, without knowing in
-advance which run that is. Averaging poor runs doesn't make them good, so the mix
+The best answer so far is insurance: **train three seeds and average their fraud
+scores.** For the three fixed-id runs, averaging gives an AP of 0.232, against
+0.244 for the best run (seed 2) scored the same way, a difference of −0.013
+[−0.029, +0.003], without knowing in advance which run is best. This rests on one
+set of three seeds; with half of runs coming out good, about 1 in 8 sets of three
+would hold no good seed. Three more seeds are training to firm this up. Averaging poor runs doesn't make them good, so the mix
 needs at least one good seed ([`seed-ensemble.md`](docs/results/seed-ensemble.md)).
 These two numbers, like the differences in the table, use the seed-averaged
 scores, which run higher than the per-seed means (0.219 for seed 2).
@@ -381,7 +411,7 @@ NVIDIA's diagram of the original pipeline:
 ![NVIDIA's architecture diagram of the original pipeline](assets/architecture_diagram.png)
 
 > **Warning:** the NeMo training path (`scripts/train_decoder_model.py`) still
-> has the label-shift bug described below, so a model trained that way learns to
+> has the label-shift bug described in [Known issues](#known-issues), so a model trained that way learns to
 > copy its input. This port has not been tested on an NVIDIA GPU.
 
 ## Repo map
