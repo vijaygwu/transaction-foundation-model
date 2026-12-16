@@ -16,6 +16,10 @@ Before you start:
 - Run `git lfs pull` to get the models, or train your own.
 - Checkpoints trained before the fix (NVIDIA's shipped one and run 1) need
   `--old-vocab`.
+- Free disk space, on top of the quickstart's 15 GB: about 15 GB for steps 1
+  to 3, about 1.5 GB per model embedded for Test B (about 30 GB for every run
+  and combination), and about 1.5 GB per checkpoint for the checkpoint curve
+  (about 45 GB for all 29).
 
 The steps below take about 4 hours on an M5 Pro, most of it the two
 history-embedding extractions. They write to a new folder, `results-mine/`;
@@ -142,6 +146,8 @@ Then, after the block above (which leaves the untrained decoder's predictions
 in place):
 
 ```bash
+PY=.venv/bin/python; R=results-mine; S=scripts/settle_embeddings.py   # in case this is a new shell
+J=$R/settle-embedding-result.json; E=$R/seed-ensemble.json
 for s in 1 2; do $PY $S embed --name run1_seed$s --model models/decoder-mac-3k-seed$s --old-vocab; done
 for s in 3 4 5; do $PY $S embed --name run2_seed$s --model models/decoder-mac-3k-fixed-seed$s; done
 $PY $S heads --names run1_seed1 run1_seed2 --out $J
@@ -200,6 +206,7 @@ shipped models alone:
 Then, with 5 head seeds per checkpoint (about 10 minutes each):
 
 ```bash
+PY=.venv/bin/python; R=results-mine; S=scripts/settle_embeddings.py   # in case this is a new shell
 C=$R/settle-checkpoints.json
 ck() { $PY $S embed --name $1 --model $2 $3; $PY $S heads --names $1 --seeds 5 --no-preds --out $C; }
 for st in 500 1000 1500 2000 2500; do

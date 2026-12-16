@@ -14,9 +14,12 @@ study or extend NVIDIA's example without a data-center GPU.
 This repo is based on NVIDIA's code (Apache 2.0). It is not maintained by or
 affiliated with NVIDIA.
 
-**Key findings.** Fraud is scored as average precision (AP, 0 to 1, higher is
-better) on the main test, a small neural network scoring every test fraud
-(Test B). Terms are defined in full at the start of [Results](#results).
+**Key findings.** Pretrained embeddings help a small neural network catch
+fraud, but less than they seem to: an untrained decoder does nearly as well,
+and which training run comes out good is luck of the seed. Numbers are
+seed-averaged average precision (AP, 0 to 1, higher is better) on the main
+test, a small neural network scoring every test fraud (Test B); terms are
+defined in full at the start of [Results](#results).
 
 - **Pretraining works on a Mac:** about 7 hours per run on an M5 Pro, and the
   model predicts the next token instead of copying the current one.
@@ -24,12 +27,14 @@ better) on the main test, a small neural network scoring every test fraud
   beats the same network trained on the raw tokens without a decoder, by
   +0.028 to +0.191.
 - **They don't help XGBoost.** Read by XGBoost, as in notebook 05 (Test A),
-  they add nothing to the raw features.
+  adding them to the raw features lowers test AP (by 0.020 to 0.046).
 - **But an untrained decoder gets much of the way:** the same architecture with
-  random weights scores 0.190, and only 4 of 9 Mac runs beat it.
+  random weights scores 0.190, and only 4 of 9 Mac runs beat it with an
+  interval above zero.
 - **Which run comes out good is down to the seed.** Single runs range from
-  0.164 to 0.326; the three fixed-id runs in this repo, averaged, score 0.231.
-  Averaging three seeds is the insurance, though not a guarantee: 2 of 20 sets of three still don't beat the untrained decoder
+  0.164 to 0.326; the three runs in this repo trained after the token-id fix,
+  averaged, score 0.231. Averaging three seeds is the insurance, though not a
+  guarantee: 2 of 20 sets of three still don't beat the untrained decoder
   ([details](#dealing-with-seed-luck)).
 
 <picture>
@@ -217,24 +222,24 @@ They are for learning and experiments, not for scoring real transactions.
 ## Results
 
 Terms used below ([details](#how-fraud-is-measured)):
-**Test A** is XGBoost on notebook 05's 100k sample, with the notebook's
-settings and tuned ones; **Test B** is a small neural network scoring every
-test fraud. Both report average precision (AP).
-The **untrained decoder** has the same architecture with random weights. A
-**good run** beats it on Test B, with the 95% interval of the difference above
-zero (intervals cover which transactions are in the test set, not training
-randomness). **Seed-averaged AP** averages each transaction's score over the 10
-seeds (network heads in Test B, XGBoost models in Test A) before computing AP.
-**Fixed-id** runs were trained after the token id fix, **old-id** runs before
-it ([Known issues](#known-issues)).
+
+| Term | Meaning |
+|---|---|
+| Test A | XGBoost on notebook 05's 100k sample, with the notebook's settings and tuned ones |
+| Test B | A small neural network scoring every test fraud |
+| AP | Average precision, 0 to 1, higher is better |
+| Seed-averaged AP | Each transaction's score averaged over 10 seeds (network heads in Test B, XGBoost models in Test A), then AP |
+| Untrained decoder | The same architecture with random weights |
+| Good run | Beats the untrained decoder on Test B with a 95% interval above zero (intervals cover which transactions are in the test set, not training randomness) |
+| Fixed-id, old-id | Trained after or before the token id fix ([Known issues](#known-issues)) |
 
 | Claim | Test | Key number | Verdict | Details |
 |---|---|---|---|---|
 | Embeddings beat the same network on raw tokens (the fair test) | B | All nine runs: +0.028 to +0.191 seed-averaged AP | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Embeddings + a network beat raw features + XGBoost | B | All nine runs: +0.078 to +0.241 (changes the classifier too) | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 4 of 9 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
-| A good seed can be spotted early or without labels | B | On the first six runs, step-1,000 score: Spearman 0.83, but good and poor overlap; 6 geometry measures and 2 probes don't separate them | Not shown | [Seed luck](#dealing-with-seed-luck) |
-| Averaging three seeds is a safe bet | B | 18 of 20 sets of three beat an untrained decoder; 19 of 20 score below the best fixed-id run (mean of the sets 0.244, seed 3 0.281) | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
+| A good seed can be spotted early or without labels | B | On the first six runs, no early score, geometry measure or probe separates good runs from poor | Not shown | [Seed luck](#dealing-with-seed-luck) |
+| Averaging three seeds is a safe bet | B | 18 of 20 sets of three beat an untrained decoder; 19 of 20 score below the best fixed-id run | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
 | Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw, notebook 05's settings: −0.020 to −0.046 seed-averaged AP | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
 
 ### How fraud is measured
