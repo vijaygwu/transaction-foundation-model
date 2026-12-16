@@ -24,12 +24,12 @@ and caveats are there too.
 - **Pretraining works on a Mac:** about 7 hours per run on an M5 Pro.
 - **A small network on the embeddings beats the same network on raw tokens:**
   all nine Mac runs, by +0.028 to +0.191.
-- **XGBoost doesn't gain from them:** adding them to raw features lowers AP on
-  Test A.
+- **XGBoost doesn't gain from them:** for the three models tested (runs 1 and
+  2 and NVIDIA's), adding them to raw features lowers AP on Test A.
 - **An untrained decoder scores 0.190:** only 4 of 9 Mac runs clearly beat it.
 - **The seed decides:** single runs score 0.164 to 0.326. Averaging three
-  fixed-id seeds beat the untrained decoder in 18 of 20 sets, though partly because it
-  averages three times as many heads ([details](#dealing-with-seed-luck)).
+  fixed-id seeds beat the untrained decoder in 18 of 20 sets, though some of
+  that may come from averaging three times as many heads ([details](#dealing-with-seed-luck)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.svg">
@@ -137,11 +137,12 @@ run in this repo at fraud, unless `TFM_MODEL_DIR` names another model folder
   summary of test AP for raw features, embeddings alone and the two combined.
   Embeddings alone score far below raw features. One run on an M5 Pro gave
   test AP 0.014 for embeddings alone, 0.059 for raw features and 0.157
-  combined; the committed notebook has its outputs stripped, so these come from
-  that local run.
+  combined (the committed notebook has its outputs stripped). Each is one
+  XGBoost seed, so don't read the jump to 0.157 as a gain, and don't worry if
+  yours differ a lot: raw features alone average 0.114 over ten seeds.
 
-The combined score is one XGBoost seed on a small test set (Test A) and jumps
-around between runs. Over ten seeds, adding run 1's, run 2's or NVIDIA's
+Every score in the notebook is one XGBoost seed on a small test set (Test A)
+and jumps around between runs. Over ten seeds, adding run 1's, run 2's or NVIDIA's
 embeddings lowers the score; the seed-2 model wasn't tested this way. See
 [What notebook 05's benchmark can't show](#what-notebook-05s-benchmark-cant-show).
 
@@ -184,8 +185,8 @@ environment, and notebook 05 after it; notebook 04 re-extracts embeddings
 whenever the model differs from the one that made the cached ones.
 
 The seed decides a lot, and fewer than half of the Mac runs so far came out good
-(see [Results](#results)), so train a few. Seeds 1 to 5 and 42 (the config's
-default) are already in the results; `--rng.seed 42` uses run 2's settings. Averaging
+(see [Results](#results)), so train a few. Fixed-id seeds 1 to 5 and 42 (the config's default, which
+retrains run 2) are taken, so pick a new one such as 6. Averaging
 runs, as in [Dealing with seed luck](#dealing-with-seed-luck), is a Test B
 scoring option (`settle_embeddings.py combine`); notebooks 04 and 05 embed with
 one model.
@@ -239,7 +240,8 @@ Terms used below ([details](#how-fraud-is-measured)):
 | Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw, notebook 05's settings: −0.034 and −0.046 for Mac runs 1 and 2 (the only ones on Test A), −0.020 for NVIDIA's | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
 
 **Bottom line:** pretrained embeddings help a neural-network head, but only
-some seeds beat an untrained decoder, and the embeddings don't help XGBoost.
+some seeds beat an untrained decoder, and for the three models tested on Test A
+the embeddings don't help XGBoost.
 
 ### How fraud is measured
 
@@ -290,8 +292,9 @@ the table and comparisons use (the untrained decoder: 0.171 against 0.190).
 </picture>
 
 **Minus untrained** is the paired difference in seed-averaged AP from the
-untrained decoder, with its interval. **Verdict** is "Better" or "Worse" when the
-interval excludes zero, "Can't tell" otherwise. Fixed seeds 3 to 5 were added
+untrained decoder, with its interval. **Verdict** is "Better" (a good run) or
+"Worse" when the interval excludes zero, "Can't tell" otherwise; `more-seeds.md`
+calls every run that isn't better "poor". Fixed seeds 3 to 5 were added
 later ([`more-seeds.md`](docs/results/more-seeds.md)). The names each row
 goes by in commands and JSON are in [`REPRODUCING.md`](docs/REPRODUCING.md).
 
@@ -357,7 +360,7 @@ tested how often averaging works
 |---|---|
 | How many runs are good? | 4 of 9 (Wilson 95% interval 0.19 to 0.73); fixed ids alone, 2 of 6 (0.10 to 0.70) |
 | How often do three seeds hold no good run? | Estimated 1 in 6 from all runs, 3 in 10 from fixed-id runs; 4 of the 20 actual sets of three fixed-id runs |
-| Does a 3-run average beat the untrained decoder? | In 18 of 20 sets. But a 3-run average combines 30 heads against the untrained decoder's 10, and 2 of the 4 sets made only of poor runs also beat it, so part of the gain is ensemble size |
+| Does a 3-run average beat the untrained decoder? | In 18 of 20 sets. But a 3-run average combines 30 heads against the untrained decoder's 10, and 2 of the 4 sets made only of poor runs also beat it, so part of the gain may be ensemble size (an untrained baseline with 30 heads wasn't run) |
 | Does it match the best run? | Usually not: the sets average 0.244 (0.202 to 0.290) against seed 3's 0.281, and all six averaged score −0.028 [−0.048, −0.009] below it |
 
 Seed 3 was picked on test AP, which flatters it slightly. More detail, including the score at each training
