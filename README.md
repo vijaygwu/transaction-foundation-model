@@ -31,12 +31,12 @@ affiliated with NVIDIA.
   architecture, random weights) also beats raw features, and only 4 of 9 Mac
   runs beat it (Test B).
 - **Which run comes out good is down to the random seed,** and no cheap check
-  tried on the first six runs separates good runs from poor ones: the
-  step-1,000 score roughly tracks the final one (Spearman 0.83), but good and
-  poor runs overlap there, so it can't pick a seed; 6 geometry measures and 2
-  probes don't separate them either.
-  Averaging three fixed-id seeds beats the untrained decoder in 18 of 20 sets
-  of three. The average set scores 0.244, below the best single run's 0.281
+  tells good runs from poor ones in advance. Tried on the first six runs: the
+  step-1,000 score roughly tracks the final one (Spearman 0.83) but can't pick
+  a seed, and 6 geometry measures and 2 probes don't separate them.
+- **Averaging three seeds is a safe bet, not a free win.** Averaging three
+  fixed-id runs beats the untrained decoder in 18 of 20 sets of three, but the
+  sets average 0.244 in seed-averaged AP, below the best single run's 0.281
   ([details](#dealing-with-seed-luck)).
 
 <picture>
@@ -135,16 +135,18 @@ Notebook 04 embeds with `models/decoder-mac-3k-fixed-seed2`, the best fixed-id
 run in this repo at fraud, unless `TFM_MODEL_DIR` names another model folder
 (see [Trained models](#trained-models-in-this-repo)).
 
-**What success looks like:** notebook 03 prints `PASS: the model scores the next
-token higher than the current one`. Notebook 05, with the default seed-2
-embeddings, ends with a results summary showing test AP of about 0.059 for raw
-features, 0.014 for embeddings alone and 0.157 for the two combined (measured once on
-an M5 Pro; the notebook's output isn't committed, and other machines may differ
-slightly). Those are single XGBoost seeds: over ten seeds raw features average
-0.114, and the combined score's jump is the kind of single-seed luck explained in
-[What notebook 05's benchmark can't show](#what-notebook-05s-benchmark-cant-show)
-(here the combined model stopped after two trees). Notebook 05's numbers
-correspond to Test A in the results; most findings use Test B.
+**What success looks like:**
+
+- Notebook 03 prints `PASS: the model scores the next token higher than the
+  current one`.
+- Notebook 05, with the default seed-2 embeddings, ends with a results summary.
+  On an M5 Pro it showed test AP of about 0.06 for raw features, 0.01 for
+  embeddings alone and 0.16 for the two combined.
+
+Each of those is one XGBoost seed on a small test set (Test A), so expect
+differences of a few hundredths on other machines, and don't read the combined
+number as a real gain; see
+[What notebook 05's benchmark can't show](#what-notebook-05s-benchmark-cant-show).
 
 | # | Notebook | What it does | Time | Peak memory |
 |---|---|---|---|---|
@@ -216,6 +218,10 @@ All Mac models were trained only on IBM's synthetic TabFormer transactions.
 They are for learning and experiments, not for scoring real transactions.
 
 ## Results
+
+Test A is notebook 05's XGBoost on a 100k sample; Test B is a small neural
+network scoring every test fraud. Both are defined in
+[How fraud is measured](#how-fraud-is-measured), below the table.
 
 | Claim | Test | Key number | Verdict | Details |
 |---|---|---|---|---|
@@ -453,12 +459,14 @@ Before you start:
   `--old-vocab`.
 
 The steps below take about 4 hours on an M5 Pro, most of it the two
-history-embedding extractions. They write over the committed numbers in
-`docs/results/*.json`, so `git diff docs/results/` afterwards shows how your run
-compares; point `--out` elsewhere to keep them.
+history-embedding extractions. They write to a new folder, `results-mine/`;
+compare its JSON files with the committed ones in `docs/results/`. Don't point
+`--out` at the committed files: `eval_full.py evaluate` and `settle_embeddings.py
+heads` skip every entry already in their output file, so they would reproduce
+nothing (and the later steps would fail on missing prediction files).
 
 ```bash
-PY=.venv/bin/python
+PY=.venv/bin/python; R=results-mine; mkdir -p $R
 
 # 1. Ten-seed evaluation of single-transaction embeddings
 #    extract: ~4 min per model; evaluate: ~35 min
@@ -467,7 +475,7 @@ $PY scripts/eval_embedding_robustness.py extract --model models/decoder-mac-3k -
 $PY scripts/eval_embedding_robustness.py extract --model models/decoder-mac-3k-fixed --out data/embeddings_run2
 $PY scripts/eval_embedding_robustness.py evaluate \
   --embed shipped=data/embeddings_shipped run1=data/embeddings_run1 run2=data/embeddings_run2 \
-  --out docs/results/embedding-robustness.json
+  --out $R/embedding-robustness.json
 
 # 2. Embeddings with card history
 #    timeline: a few minutes; embed: ~80 min per model; eval_history: ~20 min
@@ -475,19 +483,21 @@ $PY scripts/extract_history_embeddings.py timeline
 $PY scripts/extract_history_embeddings.py embed --model models/decoder-mac-3k --out data/embeddings_hist_run1 --old-vocab
 $PY scripts/extract_history_embeddings.py embed --model models/decoder-mac-3k-fixed --out data/embeddings_hist_run2
 $PY scripts/eval_history.py --embed run1=data/embeddings_hist_run1 run2=data/embeddings_hist_run2 \
-  --out docs/results/history-embeddings.json
+  --out $R/history-embeddings.json
 
 # 3. Every validation and test fraud (needs step 2's timeline): a few minutes
 $PY scripts/eval_full.py sample
-$PY scripts/eval_full.py evaluate --cells raw raw_hist --out docs/results/full-split-evaluation.json
+$PY scripts/eval_full.py evaluate --cells raw raw_hist --out $R/full-split-evaluation.json
 ```
 
 Test B, which most findings rest on, needs the timeline from step 2 and the
 sample from step 3. It takes about 5 minutes per model to embed plus 5 minutes
-to score:
+to score. It reproduces the rows marked "In this repo" in the
+[Test B table](#do-the-embeddings-help-with-fraud) and their comparisons with
+the untrained decoder, raw features and tokens with no decoder:
 
 ```bash
-S=scripts/settle_embeddings.py; J=docs/results/settle-embedding-result.json
+S=scripts/settle_embeddings.py; J=$R/settle-embedding-result.json
 $PY $S random-init --out data/embeddings_full/random_model
 $PY $S embed --name random --model data/embeddings_full/random_model
 $PY $S embed --name run1 --model models/decoder-mac-3k --old-vocab
@@ -497,13 +507,14 @@ $PY $S embed --name run2_seed2 --model models/decoder-mac-3k-fixed-seed2
 $PY $S embed --name shipped --model models/decoder-foundation-model --old-vocab
 $PY $S heads --tokens --names run1 run2 shipped random run2_seed1 run2_seed2 --out $J
 $PY $S compare --out $J                        # against raw XGBoost and tokens, no decoder
-$PY $S pairs --out $J run2_seed2-random run2_seed1-random run2-random run1-random
+$PY $S pairs --out $J run2_seed2-random run2_seed1-random run2-random run1-random shipped-random
 ```
 
 The models not in the repo (old-id seeds 1 and 2, fixed seeds 3 to 5) must be
 trained first. Their commands, and the remaining comparisons, are at the end
 of [`settle-embedding-result.md`](docs/results/settle-embedding-result.md) and
-[`more-seeds.md`](docs/results/more-seeds.md).
+[`more-seeds.md`](docs/results/more-seeds.md). Those write-ups set `J` to the
+committed file; set it to a file in `results-mine/` instead.
 
 Step 3 stops at the raw and raw + history comparison on purpose. The plan
 required history features to beat raw features before any embedding was scored
