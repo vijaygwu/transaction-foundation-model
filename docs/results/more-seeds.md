@@ -30,8 +30,13 @@ its interval against the untrained decoder is above zero.
 | Fixed seed 4 | 0.186 | 0.211 | +0.021 [−0.004, +0.047] | Poor |
 | Fixed seed 5 | 0.154 | 0.172 | −0.020 [−0.042, +0.003] | Poor |
 
-Next-token loss on the validation data is 0.531 to 0.543 for all three, and
-none of them copies its input.
+Validation loss is 0.482 to 0.494 and next-token accuracy 0.847 to 0.850, in
+the range of the first six runs; none copies its input (copy rate 0.215). See
+[training.md](training.md).
+
+Against the other baselines (from `compare`), all three beat XGBoost on raw
+features by +0.086 to +0.195, and the same head on tokens with no decoder by
++0.036 to +0.145, with intervals above zero.
 
 ## All nine runs
 
@@ -109,5 +114,7 @@ done
 echo '{"heads": {}}' > $J
 .venv/bin/python $S heads --names run2_seed3 run2_seed4 run2_seed5 --out $J
 .venv/bin/python $S pairs --out $J run2_seed3-random run2_seed4-random run2_seed5-random
+.venv/bin/python $S compare --out $J
 .venv/bin/python scripts/more_seeds_report.py --out $J
+.venv/bin/python -c "import sys; sys.path.insert(0, 'scripts'); import plot_settle; plot_settle.bars()"  # README figure
 ```

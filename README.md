@@ -32,11 +32,12 @@ affiliated with NVIDIA.
   architecture, random weights) also beats raw features, and only 4 of 9 Mac
   runs beat it (Test B).
 - **Which run comes out good is down to the random seed,** and no cheap check
-  tried separates good runs from poor ones: the step-1,000 score keeps the rough
-  order (Spearman 0.83) but the groups overlap, and 6 geometry measures and 2
-  probes don't separate them either. Training three seeds and averaging them
-  beats the untrained decoder in 18 of 20 sets of three, but scores below the
-  best single run ([details](#dealing-with-seed-luck)).
+  tried on the first six runs separates good runs from poor ones: the
+  step-1,000 score keeps the rough order (Spearman 0.83) but the groups
+  overlap, and 6 geometry measures and 2 probes don't separate them either.
+  Averaging three fixed-id seeds beats the untrained decoder in 18 of 20 sets
+  of three. The average set scores 0.244, below the best single run's 0.281
+  ([details](#dealing-with-seed-luck)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.svg">
@@ -199,15 +200,17 @@ trained on a Mac:
 | `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (58 MB) | Old |
 
 Seed 2 was picked on test AP, so expect it to do a little worse on new data.
-Averaging all three is the more robust choice; see [Dealing with seed
-luck](#dealing-with-seed-luck).
+Averaging the three fixed-id runs here is the more robust choice; see [Dealing
+with seed luck](#dealing-with-seed-luck).
 
-The two old-id seed runs in the results (seeds 1 and 2 with run 1's ids) and
-fixed-id seeds 3 to 5 are not included, to keep the download small. Seed 3
-scores higher than seed 2 (seed-averaged AP 0.281 against 0.244); train it with
-`--rng.seed 3` as in [Train a full model](#train-a-full-model). To recreate them, train with `--rng.seed 1`
-or `2` from a worktree at commit `148aa2d`, as in
-[`docs/plans/old-vocab-arm.md`](docs/plans/old-vocab-arm.md).
+Five runs in the results are not included, to keep the download small:
+
+- **Fixed-id seeds 3, 4 and 5.** Seed 3 scores higher than seed 2 (seed-averaged
+  AP 0.281 against 0.244). Train them from the current code with `--rng.seed 3`
+  (or 4, 5), as in [Train a full model](#train-a-full-model).
+- **Old-id seeds 1 and 2** (run 1's ids). Train them with `--rng.seed 1` or `2`
+  from a worktree at commit `148aa2d`, as in
+  [`docs/plans/old-vocab-arm.md`](docs/plans/old-vocab-arm.md).
 
 All Mac models were trained only on IBM's synthetic TabFormer transactions.
 They are for learning and experiments, not for scoring real transactions.
@@ -216,10 +219,10 @@ They are for learning and experiments, not for scoring real transactions.
 
 | Claim | Test | Key number | Verdict | Details |
 |---|---|---|---|---|
-| Embeddings + a neural network beat raw features + XGBoost | B | All six Mac runs +0.078 to +0.241 seed-averaged AP | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
+| Embeddings + a neural network beat raw features + XGBoost | B | All nine Mac runs +0.078 to +0.241 seed-averaged AP | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 4 of 9 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
 | A good seed can be spotted early or without labels | B | Step-1,000 score: Spearman 0.83, but good and poor overlap; 6 geometry measures and 2 probes don't separate them | Not shown | [Seed luck](#dealing-with-seed-luck) |
-| Averaging three seeds is a safe bet | B | 18 of 20 sets of three beat an untrained decoder; all six averaged is −0.028 [−0.048, −0.009] below the best run | Safer than one seed, not as good as the best | [Seed luck](#dealing-with-seed-luck) |
+| Averaging three seeds is a safe bet | B | 18 of 20 sets of three fixed-id runs beat an untrained decoder; all six averaged is −0.028 [−0.048, −0.009] below the best run | Safer than one seed, usually not as good as the best | [Seed luck](#dealing-with-seed-luck) |
 | Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw: −0.020 to −0.046 seed-averaged AP | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
 
 ### How fraud is measured
@@ -234,7 +237,7 @@ Two fraud tests appear below:
 | Test transactions scored | 100k sample, 112 frauds | Every test fraud (2,724) plus 10% of legitimate rows, weighted ×10 |
 | Metric | AP | Weighted AP |
 | Repeats | 10 XGBoost seeds | 10 head seeds (5 for the per-checkpoint curve) |
-| Used for | Comparing NVIDIA's shipped model with Mac runs 1 and 2 | Comparing all six Mac runs and the baselines |
+| Used for | Comparing NVIDIA's shipped model with Mac runs 1 and 2 | Comparing all nine Mac runs and the baselines |
 
 Test B's scores run several times higher than Test A's, partly from the
 network and partly from the different test rows
@@ -288,12 +291,13 @@ interval. **Verdict** is "Better" or "Worse" when the interval excludes zero and
 | Old-id seed 1 | Old | 1 | No | 0.148 | 0.164 | −0.028 [−0.051, −0.005] | Worse, narrowly¹ |
 
 ¹ 98.9% of bootstrap resamples fall below zero (`p_le_0` in the JSON), a
-one-sided p of about 0.011. With the 51 comparisons in `settle-embedding-result.json` corrected for, it
-would not count as worse. The figure shows the first six runs; seeds 3 to 5
-were added later ([`more-seeds.md`](docs/results/more-seeds.md)).
+one-sided p of about 0.011. With the 51 comparisons in
+`settle-embedding-result.json` corrected for, it would not count as worse.
+Fixed seeds 3 to 5 were added later
+([`more-seeds.md`](docs/results/more-seeds.md)).
 
-- **Embeddings + a neural network beat raw features + XGBoost.** All six
-  original Mac runs score above XGBoost on the raw features (seed-averaged AP 0.086), by
+- **Embeddings + a neural network beat raw features + XGBoost.** All nine Mac
+  runs score above XGBoost on the raw features (seed-averaged AP 0.086), by
   +0.078 to +0.241 in seed-averaged AP, with intervals above zero. That changes
   the model as well as the input. The like-for-like comparison, the same network
   learning its own vectors from the raw tokens with no decoder (seed-averaged AP
@@ -305,10 +309,10 @@ were added later ([`more-seeds.md`](docs/results/more-seeds.md)).
   untrained decoder, four can't be told apart from it and one is narrowly below
   it.
 - **The training seed matters more than the token-id fix.** The old-id runs
-  span 0.148 to 0.287 and the fixed-id runs 0.154 to 0.250 (per-seed means). The ranges overlap,
-  so whether the fix changed embedding quality is not shown.
+  span 0.148 to 0.287 and the fixed-id runs 0.154 to 0.250 (per-seed means).
+  The ranges overlap, so whether the fix changed embedding quality is not shown.
 - **Next-token accuracy doesn't predict any of this.** It is 0.847 to 0.854 in
-  every Mac run.
+  every Mac run ([`training.md`](docs/results/training.md)).
 
 These rankings are on test AP. No validation-set comparison of the runs was
 made, so "seed 3 is the best fixed-id run" and "seed 2 is the best in this
@@ -331,21 +335,26 @@ first six runs):
 
 The best answer so far is insurance: **train three seeds and average them.**
 The first test joined the three original fixed-id runs' embeddings into one
-input for the head. That scored 0.236, +0.046 [+0.021, +0.072] over the
-untrained decoder and −0.007 [−0.024, +0.010] against seed 2, then the best run
-([`seed-ensemble.md`](docs/results/seed-ensemble.md)).
+input for the head. That scored 0.236: +0.046 [+0.021, +0.072] over the
+untrained decoder, and −0.007 [−0.024, +0.010] against seed 2, the best run at
+the time ([`seed-ensemble.md`](docs/results/seed-ensemble.md)).
 
 Three more fixed-id seeds (3, 4 and 5) then tested how often this works
 ([`more-seeds.md`](docs/results/more-seeds.md)):
 
 - **Good runs are 4 of 9** (Wilson 95% interval 0.19 to 0.73), so about 1 in 6
-  sets of three seeds holds no good one (0.02 to 0.53).
+  sets of three seeds holds no good one (0.02 to 0.53). Counting fixed-id runs
+  alone, the ids you'd train with today, good runs are 2 of 6 (0.10 to 0.70),
+  and about 1 in 3 sets of three holds no good one (0.03 to 0.74).
 - **Averaging three fixed-id runs' fraud scores beats the untrained decoder in
   18 of the 20 possible sets.** The two that don't hold only poor runs; two
   other all-poor sets still beat it, narrowly.
-- **Averaging costs some score against the best run.** All six fixed-id runs
-  averaged score 0.252, −0.028 [−0.048, −0.009] below seed 3 alone. Seed 3 was
-  picked on test AP, so this flatters it slightly.
+- **Averaging usually costs some score against the best run.** All six
+  fixed-id runs averaged score 0.252, −0.028 [−0.048, −0.009] below seed 3
+  alone. The 20 sets of three average 0.244 (0.202 to 0.290); only the best set
+  (seeds 2, 3 and 4) scores above seed 3's 0.281, and that set wasn't tested
+  against it. Seed 3 was picked on test AP, so these comparisons flatter it
+  slightly.
 - **Part of the gain may be ensemble size:** a 3-run average combines 30 heads,
   and the untrained decoder's score 10.
 
@@ -359,7 +368,7 @@ first version of this test, on the 100k sample:
 ### Test A: XGBoost, as in notebook 05
 
 Mac runs 1 and 2 used the same config and seed (42). Run 2 is run 1 plus the
-token id fix. Training metrics for all six Mac runs are in
+token id fix. Training metrics for all nine Mac runs are in
 [`training.md`](docs/results/training.md), taken from the training logs (not
 tracked).
 
@@ -483,7 +492,9 @@ on the new rows, and they didn't, so the embedding steps
 (`eval_full.py embed-single` and `embed-hist`) were never run.
 
 The seed averaging, geometry and probe studies reuse the head test's
-embeddings; their commands are in each write-up and plan. The early check and
+embeddings; their commands are in each write-up and plan. Fixed seeds 3 to 5
+need about 21 hours of training first; their training and scoring commands are
+at the end of [`more-seeds.md`](docs/results/more-seeds.md). The early check and
 the per-checkpoint curve also need each run's intermediate checkpoints, which
 aren't published (about 650 MB per run): retrain with
 `--step_scheduler.ckpt_every_steps 500`, as in the training command above, to

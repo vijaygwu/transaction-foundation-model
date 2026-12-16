@@ -1,4 +1,4 @@
-# Training metrics for the six Mac runs
+# Training metrics for the nine Mac runs
 
 All runs: `configs/pretrain_financial_decoder.yaml`, 3,000 steps × 16 sequences ×
 4,096 tokens (197M tokens), on an M5 Pro (48 GB), about 6 h 50 m each. The
@@ -21,6 +21,9 @@ of each run's training log (`logs/train_mac_3k*.log`, not tracked).
 | Run 2 | Current | 42 | `models/decoder-mac-3k-fixed` | 0.4803 | 0.854 | 0.215 |
 | Fixed seed 1 | Current | 1 | `models/decoder-mac-3k-fixed-seed1` | 0.4798 | 0.851 | 0.215 |
 | Fixed seed 2 | Current | 2 | `models/decoder-mac-3k-fixed-seed2` | 0.4864 | 0.848 | 0.215 |
+| Fixed seed 3 | Current | 3 | not published | 0.4938 | 0.847 | 0.215 |
+| Fixed seed 4 | Current | 4 | not published | 0.4900 | 0.848 | 0.215 |
+| Fixed seed 5 | Current | 5 | not published | 0.4816 | 0.850 | 0.215 |
 
 NVIDIA's shipped checkpoint (`models/decoder-foundation-model`) scores 0.008
 next-token accuracy and copies the current token at every position; see the
@@ -28,5 +31,6 @@ README's Known issues.
 
 The spread across seeds (loss 0.480 to 0.494, accuracy 0.847 to 0.854) is small
 and doesn't line up with fraud AP: the best fraud run (run 1, 0.287) and the worst
-(old-id seed 1, 0.148) differ by 0.003 in accuracy. See
+(old-id seed 1, 0.148) differ by 0.003 in accuracy, and fixed seed 3, the best
+fixed-id run at fraud, has the joint-lowest accuracy (0.847). See
 [`settle-embedding-result.md`](settle-embedding-result.md).

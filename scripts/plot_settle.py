@@ -2,8 +2,8 @@
 
   .venv/bin/python scripts/plot_settle.py
 
-Reads docs/results/settle-checkpoints.json (5 head seeds per checkpoint) and
-settle-embedding-result.json (10 head seeds). Writes
+Reads docs/results/settle-checkpoints.json (5 head seeds per checkpoint),
+settle-embedding-result.json and more-seeds.json (10 head seeds). Writes
 docs/results/settle-checkpoint-curve-{light,dark}.png and the README's
 assets/fraud-heads-{light,dark}.png.
 """
@@ -68,16 +68,18 @@ def main():
 
 BARS = [("run1_mlp", "Mac, old ids, seed 42 (run 1)", 0), ("run1_seed2_mlp", "Mac, old ids, seed 2", 0),
         ("run1_seed1_mlp", "Mac, old ids, seed 1", 0),
-        ("run2_seed2_mlp", "Mac, fixed ids, seed 2", 0),
-        ("run2_seed1_mlp", "Mac, fixed ids, seed 1", 0), ("run2_mlp", "Mac, fixed ids, seed 42 (run 2)", 0),
+        ("run2_seed3_mlp", "Mac, fixed ids, seed 3", 0), ("run2_seed2_mlp", "Mac, fixed ids, seed 2", 0),
+        ("run2_seed4_mlp", "Mac, fixed ids, seed 4", 0), ("run2_seed1_mlp", "Mac, fixed ids, seed 1", 0),
+        ("run2_mlp", "Mac, fixed ids, seed 42 (run 2)", 0), ("run2_seed5_mlp", "Mac, fixed ids, seed 5", 0),
         ("random_mlp", "Untrained decoder", 1), ("tokens_scratch", "Tokens, no decoder", 1),
         ("shipped_mlp", "Shipped (NVIDIA)", 1), (None, "Raw features, XGBoost", 1)]
 
 
 def bars():
     full = json.loads((RES / "settle-embedding-result.json").read_text())
+    full["heads"].update(json.loads((RES / "more-seeds.json").read_text())["heads"])  # fixed-id seeds 3-5
     for name, t in THEMES.items():
-        fig, ax = plt.subplots(figsize=(8.6, 5.0), dpi=200)
+        fig, ax = plt.subplots(figsize=(8.6, 6.2), dpi=200)
         fig.patch.set_facecolor(t["surface"]); ax.set_facecolor(t["surface"])
         cols = [t["series"][0], t["ink2"]]
         for i, (key, label, grp) in enumerate(BARS):
@@ -93,8 +95,8 @@ def bars():
         ax.invert_yaxis(); ax.set_xlim(0, 0.36)
         ax.set_title("Fraud AP from embeddings alone, small neural-network head", color=t["ink"],
                      fontsize=10.5, loc="left", pad=22, x=-0.3)
-        fig.text(0.012, 0.885, "■ Mac-pretrained decoder", color=cols[0], fontsize=8.5)
-        fig.text(0.24, 0.885, "■ Baselines", color=cols[1], fontsize=8.5)
+        fig.text(0.012, 0.858, "■ Mac-pretrained decoder", color=cols[0], fontsize=8.5)
+        fig.text(0.24, 0.858, "■ Baselines", color=cols[1], fontsize=8.5)
         ax.grid(axis="x", color=t["grid"], lw=0.8, zorder=0); ax.set_axisbelow(True)
         ax.tick_params(colors=t["ink2"], labelsize=8.5, length=0)
         for lab in ax.get_yticklabels():
@@ -104,7 +106,7 @@ def bars():
         ax.spines["left"].set_color(t["axis"])
         fig.text(0.012, 0.015, "Full-split test rows (2,724 frauds). Bars: mean of 10 head seeds; whiskers: ±1 SD. "
                  "Raw features: 5-seed XGBoost ensemble.", color=t["ink2"], fontsize=7.5)
-        fig.subplots_adjust(left=0.235, right=0.97, top=0.85, bottom=0.12)
+        fig.subplots_adjust(left=0.235, right=0.97, top=0.83, bottom=0.10)
         fig.savefig(ROOT / "assets" / f"fraud-heads-{name}.png", facecolor=t["surface"])
         plt.close(fig)
 
