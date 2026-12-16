@@ -22,13 +22,14 @@ better) on the main test, a small neural network scoring every test fraud
   model predicts the next token instead of copying the current one.
 - **The embeddings help a small neural network catch fraud.** Every Mac run
   beats the same network trained on the raw tokens without a decoder, by
-  +0.028 to +0.191. The three fixed-id runs in this repo, averaged, score 0.231. Read by XGBoost instead, as in notebook 05 (Test A), they show no
-  gain.
+  +0.028 to +0.191.
+- **They don't help XGBoost.** Read by XGBoost, as in notebook 05 (Test A),
+  they add nothing to the raw features.
 - **But an untrained decoder gets much of the way:** the same architecture with
   random weights scores 0.190, and only 4 of 9 Mac runs beat it.
 - **Which run comes out good is down to the seed.** Single runs range from
-  0.164 to 0.326. Averaging three seeds is the insurance, though not a
-  guarantee: 2 of 20 sets of three still don't beat the untrained decoder
+  0.164 to 0.326; the three fixed-id runs in this repo, averaged, score 0.231.
+  Averaging three seeds is the insurance, though not a guarantee: 2 of 20 sets of three still don't beat the untrained decoder
   ([details](#dealing-with-seed-luck)).
 
 <picture>
@@ -133,13 +134,14 @@ run in this repo at fraud, unless `TFM_MODEL_DIR` names another model folder
 
 - Notebook 03 prints `PASS: the model scores the next token higher than the
   current one`.
-- Notebook 05, with the default seed-2 embeddings, ends with a results summary.
-  On an M5 Pro it showed test AP of about 0.06 for raw features, 0.01 for
-  embeddings alone and 0.16 for the two combined.
+- Notebook 05, with the default seed-2 embeddings, finishes with a results
+  summary of test AP for raw features, embeddings alone and the two combined.
+  Embeddings alone score far below raw features (about 0.01 against 0.06 on
+  an M5 Pro).
 
-Each of those is one XGBoost seed on a small test set (Test A), so expect
-differences of a few hundredths on other machines, and don't read the combined
-number as a real gain; see
+The combined score is one XGBoost seed on a small test set (Test A) and jumps
+around between runs (0.16 on an M5 Pro); over ten seeds, adding embeddings
+lowers the score. See
 [What notebook 05's benchmark can't show](#what-notebook-05s-benchmark-cant-show).
 
 | # | Notebook | What it does | Time | Peak memory |
@@ -274,6 +276,9 @@ numbers across the two tests.
 
 Yes, when a small neural network reads them (Test B), but pretraining is only
 part of the reason.
+
+The chart shows per-seed mean AP, which runs lower than the seed-averaged AP
+the table and comparisons use (the untrained decoder: 0.171 against 0.190).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/fraud-heads-dark.png">

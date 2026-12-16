@@ -30,10 +30,13 @@ replaces the ones from an earlier run.
 **What a matching rerun looks like.** Reruns are not guaranteed bit-identical:
 the heads train on the Mac GPU, and XGBoost depends on its seed and draws
 different random numbers on CPU than on GPU (see the README's
-[Known issues](../README.md#known-issues)). How far a full rerun moves
-has not been measured. Check the verdicts first (which runs beat the untrained
-decoder, and the signs of the intervals), then the APs, which should agree to
-about the second decimal place.
+[Known issues](../README.md#known-issues)). Retraining the heads on the same
+embeddings, measured once for fixed seed 2 and the untrained decoder, moved the
+per-seed mean AP by 0.001 at most and the seed-averaged AP by up to 0.005
+(the untrained decoder: 0.190 to 0.195). How far re-extracting embeddings or
+retraining a decoder moves them has not been measured. Check the verdicts first
+(which runs beat the untrained decoder, and the signs of the intervals), then
+the APs.
 
 ```bash
 # Run every block in this file in one shell: later blocks reuse $PY, $R, $S, $J, $E and $M.
@@ -181,10 +184,20 @@ commands above save one every 500 steps: the README's
 [training command](../README.md#train-a-full-model) for fixed-id runs, and
 [`old-vocab-arm.md`](plans/old-vocab-arm.md) at commit `148aa2d` for run 1 and
 old-id seeds 1 and 2. Run 1, run 2 and fixed seeds 1 and 2 are in the repo
-without their checkpoints: retrain them into new folders, as below, so the
-shipped models aren't overwritten (run 1 with seed 42 at `148aa2d`, the others
-from the current code with seeds 42, 1 and 2). Then, with 5 head seeds per
-checkpoint (about 10 minutes each):
+without their checkpoints, so retrain them into new folders, which leaves the
+shipped models alone:
+
+- **Run 1:** as for the old-id seeds in
+  [`old-vocab-arm.md`](plans/old-vocab-arm.md), at commit `148aa2d`, with
+  `--rng.seed 42`, `--output_dir $REPO/models/retrain-run1` and
+  `--checkpoint.checkpoint_dir $REPO/models/retrain-run1/checkpoints`.
+- **Run 2 and fixed seeds 1 and 2:** the README's
+  [training command](../README.md#train-a-full-model) with `--rng.seed 42`, `1`
+  or `2`, `--output_dir models/retrain-run2` (or `retrain-fixed-seed1`,
+  `retrain-fixed-seed2`) and `--checkpoint.checkpoint_dir` set to that folder
+  plus `/checkpoints`.
+
+Then, with 5 head seeds per checkpoint (about 10 minutes each):
 
 ```bash
 C=$R/settle-checkpoints.json
