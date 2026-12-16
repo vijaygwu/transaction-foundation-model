@@ -24,7 +24,8 @@ settings and tuned ones; **Test B** is a small neural network scoring every
 test fraud. Both report average precision (AP).
 The **untrained decoder** has the same architecture with random weights. A
 **good run** beats it with a 95% interval above zero. **Seed-averaged AP**
-averages each transaction's score over the 10 heads before computing AP.
+averages each transaction's score over the 10 seeds (network heads in Test B,
+XGBoost models in Test A) before computing AP.
 
 - **Pretraining works on a Mac:** about 7 hours per run on an M5 Pro, and the
   model predicts the next token instead of copying the current one.
@@ -32,7 +33,8 @@ averages each transaction's score over the 10 heads before computing AP.
   XGBoost (Test A). An untrained decoder gets much of the gain, and only 4 of 9
   Mac runs beat it.
 - **Which run comes out good is down to the seed.** Averaging three seeds is
-  the insurance ([details](#dealing-with-seed-luck)).
+  the insurance, though not a guarantee: 2 of 20 sets of three still don't beat
+  the untrained decoder ([details](#dealing-with-seed-luck)).
 
 The [Results](#results) table gives the numbers.
 
@@ -184,8 +186,9 @@ re-run notebook 04 with `TFM_MODEL_DIR=models/my-decoder` set in the
 environment, and notebook 05 after it; notebook 04 re-extracts embeddings
 whenever the model differs from the one that made the cached ones. Seed 42 is
 the config's default; since the seed decides a lot (see [Results](#results)),
-consider averaging the three fixed-id models in this repo, or training new
-runs with seeds 3 and up (seeds 1 and 2 are already here). Fewer than half of
+consider averaging the three fixed-id models in this repo (safer, though it
+scores 0.231 against seed 2's 0.244), or training new runs with seeds 3 and up
+(seeds 1 and 2 are already here). Fewer than half of
 the Mac runs so far came out good.
 
 ### Trained models in this repo
@@ -225,7 +228,7 @@ They are for learning and experiments, not for scoring real transactions.
 |---|---|---|---|---|
 | Embeddings + a neural network beat raw features + XGBoost | B | All nine Mac runs +0.078 to +0.241 seed-averaged AP; against the same network on tokens with no decoder, +0.028 to +0.191 | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 4 of 9 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
-| A good seed can be spotted early or without labels | B | Step-1,000 score: Spearman 0.83, but good and poor overlap; 6 geometry measures and 2 probes don't separate them | Not shown | [Seed luck](#dealing-with-seed-luck) |
+| A good seed can be spotted early or without labels | B | On the first six runs, step-1,000 score: Spearman 0.83, but good and poor overlap; 6 geometry measures and 2 probes don't separate them | Not shown | [Seed luck](#dealing-with-seed-luck) |
 | Averaging three seeds is a safe bet | B | 18 of 20 sets of three beat an untrained decoder; 19 of 20 score below the best fixed-id run (mean of the sets 0.244, seed 3 0.281) | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
 | Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw, notebook 05's settings: −0.020 to −0.046 seed-averaged AP | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
 
@@ -297,6 +300,10 @@ interval. **Verdict** is "Better" or "Worse" when the interval excludes zero and
 | Run 2 | Current | 42 | Yes | 0.157 | 0.172 | −0.020 [−0.043, +0.004] | Can't tell |
 | Fixed seed 5 | Current | 5 | No | 0.154 | 0.172 | −0.020 [−0.042, +0.003] | Can't tell |
 | Old-id seed 1 | Old | 1 | No | 0.148 | 0.164 | −0.028 [−0.051, −0.005] | Worse, narrowly¹ |
+| *Untrained decoder* | — | 0 | Made by `random-init` | 0.171 | 0.190 | — | Baseline |
+| *Tokens, no decoder* | — | — | — | 0.116 | 0.136 | Not computed | Baseline |
+| *Shipped (NVIDIA)* | Old | — | Yes | 0.105 | 0.118 | −0.073 [−0.097, −0.048] | Worse |
+| *Raw features, XGBoost* | — | — | — | — | 0.086 (5-seed ensemble) | Not computed | Baseline |
 
 ¹ 98.9% of bootstrap resamples fall below zero (`p_le_0` in the JSON), a
 one-sided p of about 0.011. With the 51 comparisons in
@@ -391,7 +398,7 @@ tracked).
 | Test A fraud AP, embeddings only, notebook 05's XGBoost settings | 0.015 ± 0.002 | 0.034 ± 0.008 | 0.021 ± 0.001 |
 | Test A fraud AP, embeddings only, tuned XGBoost settings | 0.016 ± 0.002 | 0.072 ± 0.005 | 0.029 ± 0.004 |
 | Test A fraud AP, raw + embeddings, notebook 05's settings | 0.078 ± 0.027 | 0.060 ± 0.020 | 0.046 ± 0.020 |
-| Raw + embeddings minus raw, notebook 05's settings, seed-averaged, paired bootstrap | −0.020 [−0.047, −0.0001] | −0.034 [−0.062, −0.011] | −0.046 [−0.079, −0.019] |
+| Raw + embeddings minus raw, notebook 05's settings, seed-averaged, paired bootstrap | −0.020 [−0.047, −0.00008] | −0.034 [−0.062, −0.011] | −0.046 [−0.079, −0.019] |
 
 For comparison, raw features alone score 0.114 ± 0.027 on Test A with notebook
 05's settings, and 0.084 ± 0.031 tuned: higher than any embeddings-only number,
@@ -463,7 +470,7 @@ neural network instead.
 
 | Goal | Steps | Time | Output |
 |---|---|---|---|
-| Test A and its follow-ups | Steps 1 to 3 below | About 4 hours | `results-mine/embedding-robustness.json`, `history-embeddings.json`, `full-split-evaluation.json` |
+| Test A and its follow-ups | Steps 1 to 3 below | About 4 hours | `results-mine/embedding-robustness.json`, `results-mine/history-embeddings.json`, `results-mine/full-split-evaluation.json` |
 | Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | 1.25 to 1.5 hours, with its prerequisites | `results-mine/settle-embedding-result.json` |
 | The other five runs and seed averaging | [The five runs not in the repo](#the-five-runs-not-in-the-repo-and-seed-averaging) | About 35 hours of training, then 1 hour | `results-mine/more-seeds.json` |
 
