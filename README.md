@@ -271,8 +271,9 @@ numbers across the two tests.
   the 14 more in the seed-combining study
   ([`seed-ensemble.json`](docs/results/seed-ensemble.json)), or the 37 in the
   more-seeds study (15 for the new runs against baselines and the untrained
-  decoder, 22 for averaged sets: [`more-seeds.json`](docs/results/more-seeds.json)), so treat ones that
-  only just exclude zero with care.
+  decoder, 22 for averaged sets:
+  [`more-seeds.json`](docs/results/more-seeds.json)), so treat ones that only
+  just exclude zero with care.
 
 ### Do the embeddings help with fraud?
 
