@@ -20,11 +20,13 @@ affiliated with NVIDIA.
   and predicts the next token 85% of the time, against 0.8% for NVIDIA's
   shipped checkpoint. Part of that 85% is easy structure such as field order
   ([`training.md`](docs/results/training.md)).
-- **Two bugs in the original are fixed here:** a label-shift bug that makes
-  NVIDIA's model copy its input, and two tokens sharing an id
+- **Two bugs found in the original:** a label-shift bug that makes NVIDIA's
+  model copy its input (fixed in the Mac trainer; NVIDIA's NeMo trainer still
+  has it), and two tokens sharing an id (fixed everywhere)
   ([Known issues](#known-issues)).
 - **The embeddings carry fraud signal, but pretraining isn't the whole reason.**
-  With a small neural network on top, every Mac run beats both XGBoost on raw
+  With XGBoost on top, as in notebook 05, they don't beat raw features. With a
+  small neural network on top, every Mac run beats both XGBoost on raw
   features and the same network learning from the raw tokens. But so does an
   untrained decoder (same architecture, random weights), and only three of six
   Mac runs beat it.
@@ -86,7 +88,8 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
 ## Quickstart on a Mac
 
 **You need** an Apple silicon Mac with at least 32 GB of memory (notebook 02
-peaks at about 19 GB), [Homebrew](https://brew.sh), and about 15 GB of free disk.
+peaks at about 19 GB, plus room for macOS and Jupyter),
+[Homebrew](https://brew.sh), and about 15 GB of free disk.
 
 ### Setup (once)
 
@@ -117,18 +120,17 @@ for nb in 01_dataset_baseline 02_seq_preproc_tokenization 03_foundation_model_tr
 done
 ```
 
-Notebook 04 embeds with Mac run 2 (`models/decoder-mac-3k-fixed`) unless
-`TFM_MODEL_DIR` names another model folder. Run 2 is the default because it is
-the reference run, trained with the config's own seed. It is weak at fraud,
-though: in Test B it can't be told apart from an untrained decoder. For fraud
-work, set `TFM_MODEL_DIR=models/decoder-mac-3k-fixed-seed2`
+Notebook 04 embeds with `models/decoder-mac-3k-fixed-seed2`, the best fixed-id
+run at fraud, unless `TFM_MODEL_DIR` names another model folder
 (see [Trained models](#trained-models-in-this-repo)).
 
 **What success looks like:** notebook 03 prints `PASS: the model scores the next
 token higher than the current one`, and notebook 05 ends with a results summary
-in which raw features score a test AP of about 0.06. Notebook 05's single-seed
-numbers move from run to run; see
-[What notebook 05's benchmark can't show](#what-notebook-05s-benchmark-cant-show).
+in which raw features score a test AP of about 0.06. That is one XGBoost seed;
+over ten seeds the mean is 0.114 (see [Training and Test
+A](#training-and-test-a)). Notebook 05's single-seed numbers move from run to
+run; see [What notebook 05's benchmark can't
+show](#what-notebook-05s-benchmark-cant-show).
 
 | # | Notebook | What it does | Time | Peak memory |
 |---|---|---|---|---|
@@ -160,11 +162,13 @@ at about 8k tokens/s and peaks at about 15 GB of GPU memory:
   --rng.seed 42 --output_dir models/my-decoder
 ```
 
-Then re-run notebooks 04 and 05 with `TFM_MODEL_DIR=models/my-decoder` set
-in the environment. Notebook 04 re-extracts embeddings whenever the model
-differs from the one that made the cached ones. Seed 42 is the config's
-default; since the seed decides a lot (see [Results](#results)), consider
-training two more with `--rng.seed 1` and `--rng.seed 2`.
+It also saves a checkpoint every 500 steps under
+`models/my-decoder/checkpoints/` (about 650 MB). Then re-run notebook 04 with
+`TFM_MODEL_DIR=models/my-decoder` set in the environment, and notebook 05 after
+it; notebook 04 re-extracts embeddings whenever the model differs from the one
+that made the cached ones. Seed 42 is the config's default; since the seed
+decides a lot (see [Results](#results)), consider training two more with
+`--rng.seed 1` and `--rng.seed 2`.
 
 ### Trained models in this repo
 
@@ -173,14 +177,14 @@ trained on a Mac:
 
 | Folder | What it is | Token ids |
 |---|---|---|
-| `models/decoder-mac-3k-fixed/` | Mac run 2: the reference run with current ids, and notebook 04's default (116 MB) | Current |
-| `models/decoder-mac-3k-fixed-seed1/`, `-seed2/` | Run 2's config with training seeds 1 and 2. Seed 2 gives the best fraud embeddings of the three in the head test (116 MB each) | Current |
+| `models/decoder-mac-3k-fixed-seed2/` | Run 2's config with training seed 2: the best fixed-id run at fraud, and notebook 04's default (116 MB) | Current |
+| `models/decoder-mac-3k-fixed/`, `-seed1/` | Mac run 2 (the config's own seed, 42) and seed 1. Both can't be told apart from an untrained decoder at fraud (116 MB each) | Current |
 | `models/decoder-mac-3k/` | Mac run 1, kept so the results can be reproduced (116 MB) | Old; see [Known issues](#known-issues) |
 | `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (58 MB) | Old |
 
-For fraud embeddings, run 2 is not the best choice: use seed 2 (picked on test AP,
-so expect it to do a little worse on new data), or average all
-three as described in [Dealing with seed luck](#dealing-with-seed-luck).
+Seed 2 was picked as best on test AP, so expect it to do a little worse on new
+data. Averaging all three is the more robust choice; see
+[Dealing with seed luck](#dealing-with-seed-luck).
 
 The two old-id seed runs in the results (seeds 1 and 2 with run 1's ids) are not
 included, to keep the download small. To recreate them, train with `--rng.seed 1`
@@ -192,14 +196,10 @@ They are for learning and experiments, not for scoring real transactions.
 
 ## Results
 
-**At a glance**
-
-- With a small neural network on top, every Mac run's embeddings beat raw
-  features for fraud. With XGBoost on top, as in notebook 05, they don't.
-- An untrained decoder does about as well as half the Mac runs, so much of the
-  gain comes from the architecture, not from pretraining.
-- The random seed decides whether pretraining helps, and nothing cheap predicts
-  which seeds will. Averaging three seeds' fraud scores is the safest bet so far.
+In short: embeddings help fraud detection only with a neural network reading
+them, much of that comes from the architecture rather than pretraining, and
+the seed decides whether pretraining adds anything. The sections below give the
+evidence for each.
 
 ### How fraud is measured
 
@@ -214,7 +214,7 @@ Two fraud tests appear below:
 | Repeats | 10 XGBoost seeds | 10 head seeds (5 for the per-checkpoint curve) |
 | Used for | Comparing NVIDIA's shipped model with Mac runs 1 and 2 | Everything from [Do the embeddings help with fraud?](#do-the-embeddings-help-with-fraud) on |
 
-Embedding scores run 4 to 8 times higher in Test B. On the same 100k rows,
+Embedding scores run about 4 to 8.5 times higher in Test B. On the same 100k rows,
 switching from XGBoost to the network alone gives 2 to 5 times
 ([`embedding-heads.md`](docs/results/embedding-heads.md)); the rest comes from
 Test B's different test rows. Don't compare numbers across the two tests.
@@ -237,7 +237,8 @@ Test B's different test rows. Don't compare numbers across the two tests.
 
 Mac runs 1 and 2 used the same config and seed (42). Run 2 is run 1 plus the
 token id fix. Training metrics for all six Mac runs are in
-[`training.md`](docs/results/training.md).
+[`training.md`](docs/results/training.md), taken from the training logs (not
+tracked).
 
 | | Shipped (NVIDIA) | Mac run 1 (old ids) | Mac run 2 (fixed ids) |
 |---|---|---|---|
@@ -306,23 +307,27 @@ clearly the reason.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/fraud-heads-dark.png">
-  <img src="assets/fraud-heads-light.png" alt="Fraud average precision from embeddings alone with a small neural-network head. the three old-id Mac runs score 0.287, 0.262 and 0.148, the three fixed-id Mac runs 0.219, 0.180 and 0.157, an untrained decoder 0.171, tokens with no decoder 0.116, the shipped NVIDIA model 0.105 and raw features with XGBoost 0.086">
+  <img src="assets/fraud-heads-light.png" alt="Fraud average precision from embeddings alone with a small neural-network head. The three old-id Mac runs score 0.287, 0.262 and 0.148, the three fixed-id Mac runs 0.219, 0.180 and 0.157, an untrained decoder 0.171, tokens with no decoder 0.116, the shipped NVIDIA model 0.105 and raw features with XGBoost 0.086">
 </picture>
 
-Six Mac runs on Test B. **Fraud AP** is the mean over 10 head seeds. **Minus
-untrained** is the paired difference from a decoder with the same architecture
-and random weights, on seed-averaged scores, so it is not the AP column minus
-0.171. **Verdict** is "Better" or "Worse" when the interval excludes zero and
+Six Mac runs on Test B. **Fraud AP** is the mean over 10 head seeds.
+**Seed-averaged AP** scores the seed-averaged predictions; the untrained decoder
+(same architecture, random weights) scores 0.171 and 0.190 on these two.
+**Minus untrained** is the paired difference in seed-averaged AP, with its
+interval. **Verdict** is "Better" or "Worse" when the interval excludes zero and
 "Can't tell" when it includes zero.
 
-| Run | Token ids | Seed | In this repo | Fraud AP | Minus untrained | Verdict |
-|---|---|---|---|---|---|---|
-| Run 1 | Old | 42 | Yes | 0.287 | +0.136 [+0.108, +0.165] | Better |
-| Old-id seed 2 | Old | 2 | No | 0.262 | +0.102 [+0.077, +0.131] | Better |
-| Fixed seed 2 | Current | 2 | Yes | 0.219 | +0.053 [+0.029, +0.078] | Better |
-| Fixed seed 1 | Current | 1 | Yes | 0.180 | +0.010 [−0.015, +0.034] | Can't tell |
-| Run 2 | Current | 42 | Yes | 0.157 | −0.020 [−0.043, +0.004] | Can't tell |
-| Old-id seed 1 | Old | 1 | No | 0.148 | −0.028 [−0.051, −0.005] | Worse, narrowly |
+| Run | Token ids | Seed | In this repo | Fraud AP | Seed-averaged AP | Minus untrained | Verdict |
+|---|---|---|---|---|---|---|---|
+| Run 1 | Old | 42 | Yes | 0.287 | 0.326 | +0.136 [+0.108, +0.165] | Better |
+| Old-id seed 2 | Old | 2 | No | 0.262 | 0.294 | +0.102 [+0.077, +0.131] | Better |
+| Fixed seed 2 | Current | 2 | Yes | 0.219 | 0.244 | +0.053 [+0.029, +0.078] | Better |
+| Fixed seed 1 | Current | 1 | Yes | 0.180 | 0.200 | +0.010 [−0.015, +0.034] | Can't tell |
+| Run 2 | Current | 42 | Yes | 0.157 | 0.172 | −0.020 [−0.043, +0.004] | Can't tell |
+| Old-id seed 1 | Old | 1 | No | 0.148 | 0.164 | −0.028 [−0.051, −0.005] | Worse, narrowly¹ |
+
+¹ One-sided p ≈ 0.011. With the roughly 20 comparisons in this test corrected
+for, it would not count as worse.
 
 - **Embeddings beat raw features.** All six Mac runs score above XGBoost on
   the raw features (0.086), by +0.078 to +0.241, with intervals above zero. The
