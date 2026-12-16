@@ -40,7 +40,8 @@ small neural network scoring every test fraud
   a seed, and 6 geometry measures and 2 probes don't separate them.
 - **Averaging three seeds is a safe bet, not a free win.** Averaging three
   fixed-id runs beats the untrained decoder in 18 of 20 sets of three, but the
-  sets average 0.244 in seed-averaged AP, below the best single run's 0.281
+  sets' mean of 0.244 in seed-averaged AP (by chance the same as seed 2's
+  score) is below the best single run's 0.281
   ([details](#dealing-with-seed-luck)).
 
 <picture>
@@ -499,13 +500,21 @@ $PY scripts/eval_full.py sample
 $PY scripts/eval_full.py evaluate --cells raw raw_hist --out $R/full-split-evaluation.json
 ```
 
-Test B, which most findings rest on, needs files from all three steps above:
-step 1's `data/embeddings_run1` (its rows and labels are reused, so keep that
-folder name), step 2's timeline, and step 3's `sample` and `evaluate` (which
-writes the raw-feature predictions that `compare` reads). It takes about 5 minutes per model to embed plus 5 minutes
-to score. It reproduces the rows marked "In this repo" in the
-[Test B table](#do-the-embeddings-help-with-fraud) and their comparisons with
-the untrained decoder, raw features and tokens with no decoder:
+### Test B, the neural-network head test
+
+Most findings rest on Test B. You don't need step 2's history embeddings or
+`eval_history` for it, only these, about 15 minutes in all:
+
+- step 1's `extract` for run 1, which writes `data/embeddings_run1`; its rows
+  and labels are reused, so keep that folder name;
+- step 2's `timeline`;
+- step 3's `sample`, and `evaluate --cells raw`, which writes the raw-feature
+  predictions that `compare` reads.
+
+Then each model takes about 5 minutes to embed, and scoring about 5 minutes.
+This block reproduces the rows marked "In this repo" in the
+[Test B table](#do-the-embeddings-help-with-fraud), with their comparisons
+against the untrained decoder, raw features and tokens with no decoder:
 
 ```bash
 S=scripts/settle_embeddings.py; J=$R/settle-embedding-result.json
@@ -521,36 +530,51 @@ $PY $S compare --out $J                        # against raw XGBoost and tokens,
 $PY $S pairs --out $J run2_seed2-random run2_seed1-random run2-random run1-random shipped-random
 ```
 
-The models not in the repo (old-id seeds 1 and 2, fixed seeds 3 to 5) must be
-trained first. Their commands, and the remaining comparisons, are at the end
-of [`settle-embedding-result.md`](docs/results/settle-embedding-result.md) and
-[`more-seeds.md`](docs/results/more-seeds.md). Those write-ups set `J` to the
-committed file; set it to a file in `results-mine/` instead.
+### The five runs not in the repo, and seed averaging
 
-Those cover the per-run rows for seeds 3 to 5 and the seed-averaging numbers
-(0.244, 18 of 20, 4 of 9). Once the five extra runs are trained and embedded as
-above, the averaging study is:
+The other three Test B rows, and the seed-averaging numbers (4 of 9 good, 18 of
+20 sets, 0.244), need five more models, about 35 hours of training:
+
+- **Old-id seeds 1 and 2:** train from a worktree at commit `148aa2d`, as in
+  [`docs/plans/old-vocab-arm.md`](docs/plans/old-vocab-arm.md), into
+  `models/decoder-mac-3k-seed1` and `-seed2`.
+- **Fixed seeds 3, 4 and 5:** train from the current code with the command in
+  [Train a full model](#train-a-full-model), `--rng.seed 3` (4, 5) and
+  `--output_dir models/decoder-mac-3k-fixed-seed3` (and so on).
+
+Then, after the block above (which leaves the untrained decoder's predictions
+in place):
 
 ```bash
-J=$R/more-seeds.json; echo '{"heads": {}}' > $J
-$PY $S heads --names run2_seed3 run2_seed4 run2_seed5 --out $J
-$PY $S compare --out $J
-$PY scripts/more_seeds_report.py --out $J   # good-run rates, all 20 sets of three, all six averaged
+for s in 1 2; do $PY $S embed --name run1_seed$s --model models/decoder-mac-3k-seed$s --old-vocab; done
+for s in 3 4 5; do $PY $S embed --name run2_seed$s --model models/decoder-mac-3k-fixed-seed$s; done
+$PY $S heads --names run1_seed1 run1_seed2 --out $J
+$PY $S pairs --out $J run1_seed1-random run1_seed2-random
+
+M=$R/more-seeds.json; echo '{"heads": {}}' > $M
+$PY $S heads --names run2_seed3 run2_seed4 run2_seed5 --out $M
+$PY $S compare --out $M
+$PY $S pairs --out $M run2_seed3-random run2_seed4-random run2_seed5-random
+$PY scripts/more_seeds_report.py --out $M     # needs all nine runs' predictions: rates, 20 sets, all six
 ```
+
+The other comparisons between runs are listed at the end of
+[`settle-embedding-result.md`](docs/results/settle-embedding-result.md); that
+write-up, like [`more-seeds.md`](docs/results/more-seeds.md), sets `J` to the
+committed file, so point it at `results-mine/` instead.
+
+### Other notes
 
 Step 3 stops at the raw and raw + history comparison on purpose. The plan
 required history features to beat raw features before any embedding was scored
 on the new rows, and they didn't, so the embedding steps
 (`eval_full.py embed-single` and `embed-hist`) were never run.
 
-The seed averaging, geometry and probe studies reuse the head test's
-embeddings; their commands are in each write-up and plan. Fixed seeds 3 to 5
-need about 21 hours of training first; their training and scoring commands are
-at the end of [`more-seeds.md`](docs/results/more-seeds.md). The early check and
-the per-checkpoint curve also need each run's intermediate checkpoints, which
-aren't published (about 650 MB per run): retrain with
-`--step_scheduler.ckpt_every_steps 500`, as in the training command above, to
-get them.
+The geometry and probe studies reuse Test B's embeddings; their commands are in
+each write-up and plan. The early check and the per-checkpoint curve also need
+each run's intermediate checkpoints, which aren't published (about 650 MB per
+run): retrain with `--step_scheduler.ckpt_every_steps 500`, as in the training
+command above, to get them.
 
 Each script's docstring lists its other options. The plans behind each
 evaluation are in [`docs/plans/`](docs/plans/).
