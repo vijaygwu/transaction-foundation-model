@@ -23,16 +23,18 @@ Terms used throughout ([details](#how-fraud-is-measured)):
 settings and tuned ones; **Test B** is a small neural network scoring every
 test fraud. Both report average precision (AP).
 The **untrained decoder** has the same architecture with random weights. A
-**good run** beats it with a 95% interval above zero.
+**good run** beats it with a 95% interval above zero. **Seed-averaged AP**
+averages each transaction's score over the 10 heads before computing AP.
 
 - **Pretraining works on a Mac.** A full run takes about 7 hours on an M5 Pro,
-  and the model predicts the next token instead of copying the current one, as
-  NVIDIA's shipped checkpoint does ([`training.md`](docs/results/training.md)).
+  and the model predicts the next token. NVIDIA's shipped checkpoint instead
+  copies the current one ([`training.md`](docs/results/training.md)).
   Two bugs in the original were found: the token id collision is fixed
   everywhere, the label shift only in the Mac trainer ([Known issues](#known-issues)).
 - **The embeddings help a neural network, not XGBoost.** Read by a small
-  network, every Mac run beats raw features with XGBoost (Test B). Read by
-  XGBoost, as in notebook 05, they don't (Test A).
+  network, every Mac run beats raw features with XGBoost, and the same network
+  on the raw tokens with no decoder (Test B). Read by XGBoost, as in notebook
+  05, they don't beat raw features (Test A).
 - **Much of that isn't pretraining.** An untrained decoder also beats raw
   features, and only 4 of 9 Mac runs beat it.
 - **The random seed decides, and nothing cheap predicts it.** Averaging three
@@ -226,11 +228,11 @@ They are for learning and experiments, not for scoring real transactions.
 
 | Claim | Test | Key number | Verdict | Details |
 |---|---|---|---|---|
-| Embeddings + a neural network beat raw features + XGBoost | B | All nine Mac runs +0.078 to +0.241 seed-averaged AP | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
+| Embeddings + a neural network beat raw features + XGBoost | B | All nine Mac runs +0.078 to +0.241 seed-averaged AP; against the same network on tokens with no decoder, +0.028 to +0.191 (no network was trained on the raw columns) | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 4 of 9 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
 | A good seed can be spotted early or without labels | B | Step-1,000 score: Spearman 0.83, but good and poor overlap; 6 geometry measures and 2 probes don't separate them | Not shown | [Seed luck](#dealing-with-seed-luck) |
 | Averaging three seeds is a safe bet | B | 18 of 20 sets of three beat an untrained decoder; 19 of 20 score below the best fixed-id run (mean of the sets 0.244, seed 3 0.281) | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
-| Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw: −0.020 to −0.046 seed-averaged AP | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
+| Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw, notebook 05's settings: −0.020 to −0.046 seed-averaged AP | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
 
 ### How fraud is measured
 
@@ -394,7 +396,7 @@ tracked).
 | Test A fraud AP, embeddings only, notebook 05's XGBoost settings | 0.015 ± 0.002 | 0.034 ± 0.008 | 0.021 ± 0.001 |
 | Test A fraud AP, embeddings only, tuned XGBoost settings | 0.016 ± 0.002 | 0.072 ± 0.005 | 0.029 ± 0.004 |
 | Test A fraud AP, raw + embeddings, notebook 05's settings | 0.078 ± 0.027 | 0.060 ± 0.020 | 0.046 ± 0.020 |
-| Raw + embeddings minus raw, seed-averaged, paired bootstrap | −0.020 [−0.047, −0.0001] | −0.034 [−0.062, −0.011] | −0.046 [−0.079, −0.019] |
+| Raw + embeddings minus raw, notebook 05's settings, seed-averaged, paired bootstrap | −0.020 [−0.047, −0.0001] | −0.034 [−0.062, −0.011] | −0.046 [−0.079, −0.019] |
 
 For comparison, raw features alone score 0.114 ± 0.027 on Test A with notebook
 05's settings, and 0.084 ± 0.031 tuned: higher than any embeddings-only number,
@@ -467,7 +469,7 @@ neural network instead.
 | Goal | Steps | Time | Output |
 |---|---|---|---|
 | Test A and its follow-ups | Steps 1 to 3 below | About 4 hours | `results-mine/embedding-robustness.json`, `history-embeddings.json`, `full-split-evaluation.json` |
-| Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | About 1 hour | `results-mine/settle-embedding-result.json` |
+| Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | 1.5 to 2 hours, with its prerequisites | `results-mine/settle-embedding-result.json` |
 | The other five runs and seed averaging | [The five runs not in the repo](#the-five-runs-not-in-the-repo-and-seed-averaging) | About 35 hours of training, then 1 hour | `results-mine/more-seeds.json` |
 
 Before you start:
@@ -522,8 +524,8 @@ Most findings rest on Test B. You don't need step 2's history embeddings or
   that `compare` reads (`--cells raw` is enough:
   `$PY scripts/eval_full.py evaluate --cells raw --out $R/full-split-evaluation.json`).
 
-Then each model takes 5 to 9 minutes to embed, and scoring about 5 minutes.
-This block reproduces the rows marked "In this repo" in the
+Then the block below takes 1 to 1.5 hours: seven embeddings at 5 to 9 minutes
+each, then about 25 minutes for the heads and comparisons. It reproduces the rows marked "In this repo" in the
 [Test B table](#do-the-embeddings-help-with-fraud), with their comparisons
 against the untrained decoder, raw features and tokens with no decoder:
 
@@ -539,6 +541,18 @@ $PY $S embed --name shipped --model models/decoder-foundation-model --old-vocab
 $PY $S heads --tokens --names run1 run2 shipped random run2_seed1 run2_seed2 --out $J
 $PY $S compare --out $J                        # against raw XGBoost and tokens, no decoder
 $PY $S pairs --out $J run2_seed2-random run2_seed1-random run2-random run1-random shipped-random
+```
+
+Combining the three fixed-id runs in the repo (0.236 joined, 0.231 averaged;
+[`seed-ensemble.md`](docs/results/seed-ensemble.md)) reuses those embeddings,
+in about 10 minutes:
+
+```bash
+E=$R/seed-ensemble.json
+$PY $S combine --name fix3_cat --from run2 run2_seed1 run2_seed2 --how cat --out $E
+$PY $S heads --names fix3_cat --out $E
+$PY $S combine --name fix3_avg --from run2 run2_seed1 run2_seed2 --how avg --out $E
+$PY $S pairs --out $E fix3_cat-random fix3_cat-run2_seed2 fix3_avg-random fix3_avg-run2_seed2
 ```
 
 ### The five runs not in the repo, and seed averaging
