@@ -168,6 +168,26 @@ head is a three-layer network trained on the embeddings alone, 10 seeds.
 - **Next-token accuracy doesn't predict any of this.** It is 0.847 to 0.854 in
   every Mac run.
 
+#### Dealing with seed luck
+
+Half of the Mac runs so far came out good, and there's no cheap way to tell
+which ones before scoring them on fraud labels:
+
+- **Not early:** the fraud score at step 1,000 doesn't reliably predict the final
+  one ([`early-check.md`](docs/results/early-check.md)).
+- **Not from the embeddings' shape:** six geometry measures (effective rank,
+  anisotropy and others) don't separate good runs from poor ones
+  ([`seed-diagnostics.md`](docs/results/seed-diagnostics.md)).
+- **Not from how much detail they keep:** linear probes for the transaction's
+  fields and the card's recent behaviour don't either; one poor run scores
+  highest on both ([`field-probe.md`](docs/results/field-probe.md)).
+
+What works is insurance: **train three seeds and average their fraud scores.**
+Averaging the three fixed-id runs scores 0.232, close to the best of them (0.244),
+without knowing in advance which one that is. Combining poor runs doesn't make
+them good, so the mix needs at least one good seed
+([`seed-ensemble.md`](docs/results/seed-ensemble.md)).
+
 Details, intervals and the score at each training checkpoint:
 [`settle-embedding-result.md`](docs/results/settle-embedding-result.md). The
 first version of this test, on the 100k sample:
