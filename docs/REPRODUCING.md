@@ -28,8 +28,9 @@ always written to `data/embeddings_full/` and `data/full_eval/`, so a rerun
 replaces the ones from an earlier run.
 
 **What a matching rerun looks like.** Reruns are not guaranteed bit-identical:
-the heads train on the Mac GPU, and XGBoost's results vary on CPU (see the
-README's [Known issues](../README.md#known-issues)). How far a full rerun moves
+the heads train on the Mac GPU, and XGBoost depends on its seed and draws
+different random numbers on CPU than on GPU (see the README's
+[Known issues](../README.md#known-issues)). How far a full rerun moves
 has not been measured. Check the verdicts first (which runs beat the untrained
 decoder, and the signs of the intervals), then the APs, which should agree to
 about the second decimal place.
@@ -114,7 +115,9 @@ $PY $S pairs --out $E fix3_cat-random fix3_cat-run2_seed2 fix3_cat-run2_seed1 fi
 The other five Test B rows, and the seed-averaging numbers (4 of 9 good, 18 of
 20 sets, 0.244), need five more models, about 35 hours of training:
 
-- **Old-id seeds 1 and 2:** train from a worktree at commit `148aa2d` (your
+- **Old-id seeds 1 and 2:** run `mkdir -p logs` first (the plan writes its
+  logs there, and the folder isn't tracked). Then train from a worktree at
+  commit `148aa2d` (your
   clone must include that commit), as in
   [`docs/plans/old-vocab-arm.md`](plans/old-vocab-arm.md), into
   `models/decoder-mac-3k-seed1` and `-seed2`. The plan's commands run the old

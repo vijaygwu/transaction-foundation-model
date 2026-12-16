@@ -20,10 +20,11 @@ random seed, and an untrained decoder gets much of the way there.
 
 On the main fraud test (Test B: a small neural network scoring every test
 fraud), fraud-catching is measured as average precision (AP, 0 to 1, higher is
-better). Averaging three fixed-id Mac runs scores 0.244 on average, against 0.190 for a
-decoder with the same architecture but random weights, and 0.086 for XGBoost on
-the raw features. The best single run scores 0.326, but it was picked from nine
-on the test set. Notebook 05's own XGBoost test (Test A) shows no gain.
+better). The three Mac runs in this repo, trained after a token-id fix and
+averaged, score 0.231, against 0.190 for a decoder with the same architecture
+but random weights, and 0.086 for XGBoost on the raw features. Single runs range
+from 0.164 to 0.326 depending on the random seed. Notebook 05's own XGBoost
+test (Test A) shows no gain.
 
 - **Pretraining works on a Mac:** about 7 hours per run on an M5 Pro, and the
   model predicts the next token instead of copying the current one.
@@ -86,9 +87,10 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
   commit `148aa2d`, which the old-id runs were trained from, predates the model
   folders in this repo and `TFM_MODEL_DIR`, so running the notebooks there
   isn't supported.
-- **XGBoost scores vary on CPU.** XGBoost draws different random numbers on CPU
-  than on GPU, and the 100k evaluation sample holds only 112 test frauds, so
-  average precision moves a lot between seeds.
+- **XGBoost scores differ from GPU and are noisy.** XGBoost draws different
+  random numbers on CPU than on GPU, so Mac numbers won't match NVIDIA's, and
+  the 100k evaluation sample holds only 112 test frauds, so average precision
+  moves a lot between seeds.
 
 ## Quickstart on a Mac
 
@@ -226,6 +228,8 @@ The **untrained decoder** has the same architecture with random weights. A
 zero (intervals cover which transactions are in the test set, not training
 randomness). **Seed-averaged AP** averages each transaction's score over the 10
 seeds (network heads in Test B, XGBoost models in Test A) before computing AP.
+**Fixed-id** runs were trained after the token id fix, **old-id** runs before
+it ([Known issues](#known-issues)).
 
 | Claim | Test | Key number | Verdict | Details |
 |---|---|---|---|---|
@@ -394,8 +398,9 @@ mean rows.
 - **The AP rows** are mean ± std over 10 XGBoost seeds
   (`scripts/eval_embedding_robustness.py`). "Notebook 05's settings" are its
   XGBoost hyperparameters; "tuned" picks them from a 12-configuration search on
-  validation AP. In `embedding-robustness.json`, keys ending `_A` mean notebook
-  05's settings and `_B` mean tuned; they are not Test A and Test B.
+  validation AP. In `embedding-robustness.json`, the keys `A` and `B` (and the
+  suffixes `_A` and `_B`) mean notebook 05's settings and tuned; they are not
+  Test A and Test B.
 
 </details>
 
