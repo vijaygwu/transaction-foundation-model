@@ -23,18 +23,18 @@ affiliated with NVIDIA.
 - **Two bugs found in the original,** a label-shift bug and a token id
   collision ([Known issues](#known-issues)).
 - **The embeddings carry fraud signal with a neural network on top.** Read by
-  a small network, every Mac run beats raw features with XGBoost and the same
-  network on the tokens with no decoder (Test B: a small network scoring every
-  test fraud; Test A: notebook 05's XGBoost on a 100k sample; see
-  [How fraud is measured](#how-fraud-is-measured)). Read by XGBoost, as in
-  notebook 05, they don't beat raw features (Test A).
+  a small network, every Mac run beats raw features with XGBoost, and beats the
+  same network on the tokens with no decoder (Test B).
+- **Read by XGBoost, as in notebook 05, they don't beat raw features** (Test A).
+  The two tests are defined in [How fraud is measured](#how-fraud-is-measured).
 - **But pretraining isn't the whole reason.** An untrained decoder (same
   architecture, random weights) also beats raw features, and only 4 of 9 Mac
   runs beat it (Test B).
 - **Which run comes out good is down to the random seed,** and no cheap check
   tried on the first six runs separates good runs from poor ones: the
-  step-1,000 score keeps the rough order (Spearman 0.83) but the groups
-  overlap, and 6 geometry measures and 2 probes don't separate them either.
+  step-1,000 score roughly tracks the final one (Spearman 0.83), but good and
+  poor runs overlap there, so it can't pick a seed; 6 geometry measures and 2
+  probes don't separate them either.
   Averaging three fixed-id seeds beats the untrained decoder in 18 of 20 sets
   of three. The average set scores 0.244, below the best single run's 0.281
   ([details](#dealing-with-seed-luck)).
@@ -64,7 +64,7 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
 | Same tokens as on a GPU | The CPU path hashes merchant names as `murmur3(name) + 0x9e3779b9`, which is what `cudf.Series.hash_values()` returns, so merchant tokens match the pretrained checkpoint |
 | Shorter padding in notebook 04 | Inputs are padded to 16 tokens, not 128. Each input is 14 tokens (`<bos>`, 12 fields, `<eos>`), so the embeddings are identical (max difference 0.0) and extraction is about 10x faster |
 | Two bugs found | A label-shift bug (fixed in the Mac trainer only) and a token id collision (fixed everywhere); see [Known issues](#known-issues) |
-| Four Mac-trained models included | Two more runs are evaluated but not shipped. 3,000 steps each, about 7 hours each on an M5 Pro, downloaded with Git LFS alongside NVIDIA's checkpoint ([list](#trained-models-in-this-repo)) |
+| Four Mac-trained models included | Five more runs are evaluated but not shipped. 3,000 steps each, about 7 hours each on an M5 Pro, downloaded with Git LFS alongside NVIDIA's checkpoint ([list](#trained-models-in-this-repo)) |
 | More fraud evaluations | Ten-seed, card-history and full-split evaluations, a neural-network head test, and four studies of seed variation, each with a plan written first ([`docs/plans/`](docs/plans/)) and a write-up ([`docs/results/`](docs/results/)) |
 
 ## Known issues
@@ -236,7 +236,7 @@ Two fraud tests appear below:
 | Validation (picks the stopping point) | 100k sample, 87 frauds | Every validation fraud (2,109) plus 10% of legitimate rows, weighted ×10 |
 | Test transactions scored | 100k sample, 112 frauds | Every test fraud (2,724) plus 10% of legitimate rows, weighted ×10 |
 | Metric | AP | Weighted AP |
-| Repeats | 10 XGBoost seeds | 10 head seeds (5 for the per-checkpoint curve) |
+| Repeats | 10 XGBoost seeds | 10 head seeds (5 for the per-checkpoint curve); the raw-features baseline is a 5-seed XGBoost ensemble |
 | Used for | Comparing NVIDIA's shipped model with Mac runs 1 and 2 | Comparing all nine Mac runs and the baselines |
 
 Test B's scores run several times higher than Test A's, partly from the
@@ -359,9 +359,10 @@ Three more fixed-id seeds (3, 4 and 5) then tested how often this works
   and the untrained decoder's score 10.
 
 Details, intervals and the score at each training checkpoint:
-[`settle-embedding-result.md`](docs/results/settle-embedding-result.md) (its
-early claim that runs keep their order from step 1,000 was later overturned by
-the early check). The
+[`settle-embedding-result.md`](docs/results/settle-embedding-result.md). Its
+early claim that the step-1,000 score picks the good runs was later qualified
+by the early check: it roughly tracks the final score, but good and poor runs
+overlap. The
 first version of this test, on the 100k sample:
 [`embedding-heads.md`](docs/results/embedding-heads.md).
 
@@ -481,10 +482,28 @@ $PY scripts/eval_full.py sample
 $PY scripts/eval_full.py evaluate --cells raw raw_hist --out docs/results/full-split-evaluation.json
 ```
 
-The neural-network head test has its own commands, at the end of
-[`settle-embedding-result.md`](docs/results/settle-embedding-result.md). It
-needs the timeline from step 2 and the sample from step 3, and takes about 5
-minutes per model to embed plus 5 minutes to score.
+Test B, which most findings rest on, needs the timeline from step 2 and the
+sample from step 3. It takes about 5 minutes per model to embed plus 5 minutes
+to score:
+
+```bash
+S=scripts/settle_embeddings.py; J=docs/results/settle-embedding-result.json
+$PY $S random-init --out data/embeddings_full/random_model
+$PY $S embed --name random --model data/embeddings_full/random_model
+$PY $S embed --name run1 --model models/decoder-mac-3k --old-vocab
+$PY $S embed --name run2 --model models/decoder-mac-3k-fixed
+$PY $S embed --name run2_seed1 --model models/decoder-mac-3k-fixed-seed1
+$PY $S embed --name run2_seed2 --model models/decoder-mac-3k-fixed-seed2
+$PY $S embed --name shipped --model models/decoder-foundation-model --old-vocab
+$PY $S heads --tokens --names run1 run2 shipped random run2_seed1 run2_seed2 --out $J
+$PY $S compare --out $J                        # against raw XGBoost and tokens, no decoder
+$PY $S pairs --out $J run2_seed2-random run2_seed1-random run2-random run1-random
+```
+
+The models not in the repo (old-id seeds 1 and 2, fixed seeds 3 to 5) must be
+trained first. Their commands, and the remaining comparisons, are at the end
+of [`settle-embedding-result.md`](docs/results/settle-embedding-result.md) and
+[`more-seeds.md`](docs/results/more-seeds.md).
 
 Step 3 stops at the raw and raw + history comparison on purpose. The plan
 required history features to beat raw features before any embedding was scored
