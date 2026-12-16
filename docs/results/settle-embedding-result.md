@@ -43,7 +43,7 @@ Against the untrained decoder:
 | Comparison | Difference in AP |
 |---|---|
 | Run 1 minus untrained | +0.136 [+0.108, +0.165] |
-| Run 2 minus untrained | −0.020 [−0.043, +0.005] |
+| Run 2 minus untrained | −0.020 [−0.043, +0.004] |
 | Shipped minus untrained | −0.073 [−0.097, −0.048] |
 | Run 1 minus run 2 | +0.156 [+0.132, +0.182] |
 
@@ -86,6 +86,9 @@ The two old-id seed columns were added with the
   are in two groups: run 1 and old-id seed 2 (0.21 to 0.22), and run 2 and
   old-id seed 1 (0.11 to 0.16). Neither group changes after that. Old-id seed
   1 is never good; it is the weakest run at every step.
+  *Later: this did not hold on more seeds.* Fixed-id seed 2 ends good but
+  scored below run 2 at step 1,000, so step 1,000 does not reliably predict the
+  final result ([`early-check.md`](early-check.md)).
 - **At step 500 every run is at or below the untrained decoder** (0.085 to
   0.162, against 0.171). Early pretraining first loses the untrained decoder's
   fraud signal; only some seeds then build more.
@@ -101,7 +104,7 @@ took about 6 hours 50 minutes on an M5 Pro. Next-token accuracy: 0.851 and
 | Run 1 (old ids, seed 42) | 0.287 ± 0.025 | +0.241 [+0.216, +0.270] | +0.191 [+0.168, +0.218] | +0.136 [+0.108, +0.165] |
 | Fixed ids, seed 2 | 0.219 ± 0.008 | +0.159 [+0.137, +0.182] | +0.108 [+0.090, +0.129] | +0.053 [+0.029, +0.078] |
 | Fixed ids, seed 1 | 0.180 ± 0.023 | +0.115 [+0.095, +0.137] | +0.065 [+0.048, +0.083] | +0.010 [−0.015, +0.034] |
-| Fixed ids, seed 42 (run 2) | 0.157 ± 0.017 | +0.086 [+0.071, +0.101] | +0.035 [+0.024, +0.048] | −0.020 [−0.043, +0.005] |
+| Fixed ids, seed 42 (run 2) | 0.157 ± 0.017 | +0.086 [+0.071, +0.101] | +0.035 [+0.024, +0.048] | −0.020 [−0.043, +0.004] |
 
 Run 1 minus each fixed-vocab run: +0.156 [+0.132, +0.182] (seed 42), +0.126
 [+0.101, +0.153] (seed 1), +0.083 [+0.057, +0.111] (seed 2).
@@ -132,11 +135,11 @@ next-token accuracy 0.848 and 0.847.
 | Pretraining run | Mean AP ± SD | Minus raw XGBoost | Minus tokens from scratch | Minus untrained decoder |
 |---|---|---|---|---|
 | Old ids, seed 42 (run 1) | 0.287 ± 0.025 | +0.241 [+0.216, +0.270] | +0.191 [+0.168, +0.218] | +0.136 [+0.108, +0.165] |
-| Old ids, seed 2 | 0.262 ± 0.029 | +0.208 [+0.184, +0.233] | +0.157 [+0.137, +0.178] | +0.102 [+0.077, +0.132] |
+| Old ids, seed 2 | 0.262 ± 0.029 | +0.208 [+0.184, +0.233] | +0.157 [+0.137, +0.178] | +0.102 [+0.077, +0.131] |
 | Old ids, seed 1 | 0.148 ± 0.018 | +0.078 [+0.063, +0.096] | +0.028 [+0.015, +0.042] | −0.028 [−0.051, −0.005] |
 | Fixed ids, seed 2 | 0.219 ± 0.008 | +0.159 [+0.137, +0.182] | +0.108 [+0.090, +0.129] | +0.053 [+0.029, +0.078] |
 | Fixed ids, seed 1 | 0.180 ± 0.023 | +0.115 [+0.095, +0.137] | +0.065 [+0.048, +0.083] | +0.010 [−0.015, +0.034] |
-| Fixed ids, seed 42 (run 2) | 0.157 ± 0.017 | +0.086 [+0.071, +0.101] | +0.035 [+0.024, +0.048] | −0.020 [−0.043, +0.005] |
+| Fixed ids, seed 42 (run 2) | 0.157 ± 0.017 | +0.086 [+0.071, +0.101] | +0.035 [+0.024, +0.048] | −0.020 [−0.043, +0.004] |
 
 Within the old-id arm: run 1 minus seed 1 +0.163 [+0.138, +0.190], run 1
 minus seed 2 +0.034 [+0.008, +0.060], seed 2 minus seed 1 +0.130 [+0.108,

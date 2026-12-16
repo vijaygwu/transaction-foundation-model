@@ -16,8 +16,8 @@ interval above zero
 | Run | AP at step 1,000 | Final AP | Final minus untrained | Group |
 |---|---|---|---|---|
 | Old ids, seed 42 (run 1) | 0.219 ± 0.017 | 0.287 | +0.136 [+0.108, +0.165] | Good |
-| Old ids, seed 2 | 0.213 ± 0.018 | 0.262 | +0.102 [+0.077, +0.132] | Good |
-| Fixed ids, seed 42 (run 2) | 0.162 ± 0.015 | 0.157 | −0.020 [−0.043, +0.005] | Poor |
+| Old ids, seed 2 | 0.213 ± 0.018 | 0.262 | +0.102 [+0.077, +0.131] | Good |
+| Fixed ids, seed 42 (run 2) | 0.162 ± 0.015 | 0.157 | −0.020 [−0.043, +0.004] | Poor |
 | Fixed ids, seed 2 | 0.140 ± 0.008 | 0.219 | +0.053 [+0.029, +0.078] | Good |
 | Fixed ids, seed 1 | 0.132 ± 0.011 | 0.180 | +0.010 [−0.015, +0.034] | Poor |
 | Old ids, seed 1 | 0.107 ± 0.012 | 0.148 | −0.028 [−0.051, −0.005] | Poor |
