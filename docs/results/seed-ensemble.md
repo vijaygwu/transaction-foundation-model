@@ -27,7 +27,7 @@ what the comparisons use.
 | All 6 runs, joined (`all6_cat`) | 0.234 | 0.273 |
 | All 6 runs, scores averaged (`all6_avg`) | n/a | 0.271 |
 | Best single run overall (run 1, old ids) | 0.287 | 0.327 |
-| Untrained decoder | 0.171 | 0.191 |
+| Untrained decoder | 0.171 | 0.190 |
 
 ## Comparisons (paired bootstrap, 95% interval)
 
