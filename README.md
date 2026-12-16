@@ -38,10 +38,9 @@ small neural network scoring every test fraud
   tells good runs from poor ones in advance. Tried on the first six runs: the
   step-1,000 score roughly tracks the final one (Spearman 0.83) but can't pick
   a seed, and 6 geometry measures and 2 probes don't separate them.
-- **Averaging three seeds is a safe bet, not a free win.** Averaging three
-  fixed-id runs beats the untrained decoder in 18 of 20 sets of three, but the
-  sets' mean of 0.244 in seed-averaged AP (by chance the same as seed 2's
-  score) is below the best single run's 0.281
+- **Averaging three seeds is a safe bet, not a free win.** Averaging the fraud
+  scores of three fixed-id runs beats the untrained decoder in 18 of 20 sets of
+  three, but a typical set scores below the best single run
   ([details](#dealing-with-seed-luck)).
 
 <picture>
@@ -233,7 +232,7 @@ test fraud ([How fraud is measured](#how-fraud-is-measured), below the table).
 | Embeddings + a neural network beat raw features + XGBoost | B | All nine Mac runs +0.078 to +0.241 seed-averaged AP | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 4 of 9 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
 | A good seed can be spotted early or without labels | B | Step-1,000 score: Spearman 0.83, but good and poor overlap; 6 geometry measures and 2 probes don't separate them | Not shown | [Seed luck](#dealing-with-seed-luck) |
-| Averaging three seeds is a safe bet | B | 18 of 20 sets of three fixed-id runs beat an untrained decoder; all six averaged is −0.028 [−0.048, −0.009] below the best run | Safer than one seed, usually not as good as the best | [Seed luck](#dealing-with-seed-luck) |
+| Averaging three seeds is a safe bet | B | 18 of 20 sets of three fixed-id runs beat an untrained decoder; the sets average 0.244 against the best run's 0.281 (not tested); all six averaged are −0.028 [−0.048, −0.009] below it | Safer than one seed, usually not as good as the best | [Seed luck](#dealing-with-seed-luck) |
 | Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw: −0.020 to −0.046 seed-averaged AP | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
 
 ### How fraud is measured
@@ -348,11 +347,15 @@ first six runs):
   fields and the card's recent behaviour don't either; one poor run scores
   highest on both ([`field-probe.md`](docs/results/field-probe.md)).
 
-The best answer so far is insurance: **train three seeds and average them.**
-The first test joined the three original fixed-id runs' embeddings into one
-input for the head. That scored 0.236: +0.046 [+0.021, +0.072] over the
+The best answer so far is insurance: **train three seeds and combine them.**
+There are two ways to combine runs. **Joining** puts the runs' embeddings side
+by side as one input to a single head. **Averaging** trains a head on each
+run and averages their fraud scores. The first test joined the three original
+fixed-id runs. That scored 0.236: +0.046 [+0.021, +0.072] over the
 untrained decoder, and −0.007 [−0.024, +0.010] against seed 2, the best run at
-the time ([`seed-ensemble.md`](docs/results/seed-ensemble.md)).
+the time. Averaging the same three scored 0.231
+([`seed-ensemble.md`](docs/results/seed-ensemble.md)). The later tests below use
+averaging, since it needs no new head.
 
 Three more fixed-id seeds (3, 4 and 5) then tested how often this works
 ([`more-seeds.md`](docs/results/more-seeds.md)):
@@ -401,7 +404,7 @@ tracked).
 For comparison, raw features alone score 0.114 ± 0.027 on Test A with notebook
 05's settings, and 0.084 ± 0.031 tuned: higher than any embeddings-only number,
 and adding embeddings to raw features lowers the score (for the shipped model
-the interval only just excludes zero: its upper bound is −0.0001). The last row
+the interval only just excludes zero: its upper bound is −0.00008). The last row
 is computed on seed-averaged predictions, so it is not the difference of the
 mean rows.
 
@@ -513,7 +516,7 @@ Most findings rest on Test B. You don't need step 2's history embeddings or
   that `compare` reads (`--cells raw` is enough:
   `$PY scripts/eval_full.py evaluate --cells raw --out $R/full-split-evaluation.json`).
 
-Then each model takes about 5 minutes to embed, and scoring about 5 minutes.
+Then each model takes 5 to 9 minutes to embed, and scoring about 5 minutes.
 This block reproduces the rows marked "In this repo" in the
 [Test B table](#do-the-embeddings-help-with-fraud), with their comparisons
 against the untrained decoder, raw features and tokens with no decoder:
@@ -537,9 +540,12 @@ $PY $S pairs --out $J run2_seed2-random run2_seed1-random run2-random run1-rando
 The other three Test B rows, and the seed-averaging numbers (4 of 9 good, 18 of
 20 sets, 0.244), need five more models, about 35 hours of training:
 
-- **Old-id seeds 1 and 2:** train from a worktree at commit `148aa2d`, as in
+- **Old-id seeds 1 and 2:** train from a worktree at commit `148aa2d` (your
+  clone must include that commit), as in
   [`docs/plans/old-vocab-arm.md`](docs/plans/old-vocab-arm.md), into
-  `models/decoder-mac-3k-seed1` and `-seed2`.
+  `models/decoder-mac-3k-seed1` and `-seed2`. The plan checks the setup against
+  run 1's log, which isn't tracked: with seed 42 the training loss should be
+  8.9268 at step 1, 7.0970 at step 10 and 6.3679 at step 20.
 - **Fixed seeds 3, 4 and 5:** train from the current code with the command in
   [Train a full model](#train-a-full-model), `--rng.seed 3` (4, 5) and
   `--output_dir models/decoder-mac-3k-fixed-seed3` (and so on).
@@ -561,11 +567,10 @@ $PY $S pairs --out $M run2_seed3-random run2_seed4-random run2_seed5-random
 $PY scripts/more_seeds_report.py --out $M     # needs all nine runs' predictions: rates, 20 sets, all six
 ```
 
-The other comparisons between runs are listed at the end of
-[`settle-embedding-result.md`](docs/results/settle-embedding-result.md), which
-writes to `docs/results/settle-embedding-result.json` directly, and
-[`more-seeds.md`](docs/results/more-seeds.md), which sets `J` to the committed
-file. Replace those paths with `$J` and `$M` from above.
+The other comparisons between runs are at the end of
+[`settle-embedding-result.md`](docs/results/settle-embedding-result.md) and
+[`more-seeds.md`](docs/results/more-seeds.md). The commands there write to the
+committed JSON files; replace those paths with `$J` and `$M` from above.
 
 ### Other notes
 
