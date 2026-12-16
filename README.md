@@ -21,26 +21,18 @@ scored two ways: Test A is notebook 05's XGBoost on a 100k sample, and Test B a
 small neural network scoring every test fraud
 ([details](#how-fraud-is-measured)).
 
-- **Pretraining works on a Mac.** A full run takes about 7 hours on an M5 Pro.
-  The model predicts the next token rather than copying the current one: its
-  top guess is the current token 22% of the time, against 100% for NVIDIA's
-  shipped checkpoint ([`training.md`](docs/results/training.md)).
-- **Two bugs found in the original,** a label-shift bug and a token id
-  collision ([Known issues](#known-issues)).
-- **The embeddings carry fraud signal with a neural network on top.** Read by
-  a small network, every Mac run beats raw features with XGBoost, and beats the
-  same network on the tokens with no decoder (Test B).
-- **Read by XGBoost, as in notebook 05, they don't beat raw features** (Test A).
-- **But pretraining isn't the whole reason.** An untrained decoder (same
-  architecture, random weights) also beats raw features, and only 4 of 9 Mac
-  runs beat it (Test B).
-- **Which run comes out good is down to the random seed,** and no cheap check
-  tells good runs from poor ones in advance. Tried on the first six runs: the
-  step-1,000 score roughly tracks the final one (Spearman 0.83) but can't pick
-  a seed, and 6 geometry measures and 2 probes don't separate them.
-- **Averaging three seeds is a safe bet, not a free win.** Averaging the fraud
-  scores of three fixed-id runs beats the untrained decoder in 18 of 20 sets of
-  three, but a typical set scores below the best single run
+- **Pretraining works on a Mac.** A full run takes about 7 hours on an M5 Pro,
+  and the model predicts the next token instead of copying the current one, as
+  NVIDIA's shipped checkpoint does ([`training.md`](docs/results/training.md)).
+  Two bugs in the original are fixed along the way ([Known issues](#known-issues)).
+- **The embeddings help a neural network, not XGBoost.** Read by a small
+  network, every Mac run beats raw features with XGBoost (Test B). Read by
+  XGBoost, as in notebook 05, they don't (Test A).
+- **Much of that isn't pretraining.** An untrained decoder also beats raw
+  features, and only 4 of 9 Mac runs beat it.
+- **The random seed decides, and nothing cheap predicts it.** Averaging three
+  seeds is the insurance: 18 of 20 sets of three beat the untrained decoder,
+  though a typical set scores below the best single run
   ([details](#dealing-with-seed-luck)).
 
 <picture>
@@ -90,8 +82,9 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
   checkpoint and Mac run 1. The supported way to use them is the evaluation
   scripts with `--old-vocab` (see [Reproducing the results](#reproducing-the-results)).
   Notebook 04 on the current code would give them the wrong month ids, and
-  commit `148aa2d` (the one the old-id runs were trained from) predates the Mac-run models and
-  `TFM_MODEL_DIR`, so running the notebooks there isn't supported.
+  commit `148aa2d`, which the old-id runs were trained from, predates the model
+  folders in this repo and `TFM_MODEL_DIR`, so running the notebooks there
+  isn't supported.
 - **XGBoost scores vary on CPU.** XGBoost draws different random numbers on CPU
   than on GPU, and the 100k evaluation sample holds only 112 test frauds, so
   average precision moves a lot between seeds.
@@ -213,7 +206,7 @@ seed luck](#dealing-with-seed-luck).
 Five runs in the results are not included, to keep the download small:
 
 - **Fixed-id seeds 3, 4 and 5.** Seed 3 scores higher than seed 2 (seed-averaged
-  AP 0.281 against 0.244). Train them from the current code with `--rng.seed 3`
+  AP 0.281 against 0.244; +0.036 [+0.008, +0.062]). Train them from the current code with `--rng.seed 3`
   (or 4, 5), as in [Train a full model](#train-a-full-model).
 - **Old-id seeds 1 and 2** (run 1's ids). Train them with `--rng.seed 1` or `2`
   from a worktree at commit `148aa2d`, as in
@@ -232,7 +225,7 @@ test fraud ([How fraud is measured](#how-fraud-is-measured), below the table).
 | Embeddings + a neural network beat raw features + XGBoost | B | All nine Mac runs +0.078 to +0.241 seed-averaged AP | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 4 of 9 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
 | A good seed can be spotted early or without labels | B | Step-1,000 score: Spearman 0.83, but good and poor overlap; 6 geometry measures and 2 probes don't separate them | Not shown | [Seed luck](#dealing-with-seed-luck) |
-| Averaging three seeds is a safe bet | B | 18 of 20 sets of three fixed-id runs beat an untrained decoder; the sets average 0.244 against the best run's 0.281 (not tested); all six averaged are −0.028 [−0.048, −0.009] below it | Safer than one seed, usually not as good as the best | [Seed luck](#dealing-with-seed-luck) |
+| Averaging three seeds is a safe bet | B | 18 of 20 sets of three beat an untrained decoder; they average 0.244, the best run 0.281 | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
 | Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw: −0.020 to −0.046 seed-averaged AP | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
 
 ### How fraud is measured
@@ -269,9 +262,9 @@ numbers across the two tests.
   token baselines, 18 between neural-network heads: `diffs` and `mlp_pairs` in
   [`settle-embedding-result.json`](docs/results/settle-embedding-result.json)),
   the 14 more in the seed-combining study
-  ([`seed-ensemble.json`](docs/results/seed-ensemble.json)), or the 37 in the
-  more-seeds study (15 for the new runs against baselines and the untrained
-  decoder, 22 for averaged sets:
+  ([`seed-ensemble.json`](docs/results/seed-ensemble.json)), or the 38 in the
+  more-seeds study (16 for the new runs against baselines, the untrained decoder
+  and seed 2, 22 for averaged sets:
   [`more-seeds.json`](docs/results/more-seeds.json)), so treat ones that only
   just exclude zero with care.
 
@@ -464,6 +457,12 @@ neural network instead.
 
 ## Reproducing the results
 
+| Goal | Steps | Time | Output |
+|---|---|---|---|
+| Test A and its follow-ups | Steps 1 to 3 below | About 4 hours | `results-mine/embedding-robustness.json`, `history-embeddings.json`, `full-split-evaluation.json` |
+| Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | About 1 hour | `results-mine/settle-embedding-result.json` |
+| The other five runs and seed averaging | [The five runs not in the repo](#the-five-runs-not-in-the-repo-and-seed-averaging) | About 35 hours of training, then 1 hour | `results-mine/more-seeds.json` |
+
 Before you start:
 
 - Run notebooks 01 and 02, for the data splits and the tokenizer. Notebook 04
@@ -563,7 +562,7 @@ $PY $S pairs --out $J run1_seed1-random run1_seed2-random
 M=$R/more-seeds.json; echo '{"heads": {}}' > $M
 $PY $S heads --names run2_seed3 run2_seed4 run2_seed5 --out $M
 $PY $S compare --out $M
-$PY $S pairs --out $M run2_seed3-random run2_seed4-random run2_seed5-random
+$PY $S pairs --out $M run2_seed3-random run2_seed4-random run2_seed5-random run2_seed3-run2_seed2
 $PY scripts/more_seeds_report.py --out $M     # needs all nine runs' predictions: rates, 20 sets, all six
 ```
 

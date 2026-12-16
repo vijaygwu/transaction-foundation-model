@@ -26,7 +26,7 @@ its interval against the untrained decoder is above zero.
 
 | Run | Per-seed mean | Seed-averaged | Minus untrained | Verdict |
 |---|---|---|---|---|
-| Fixed seed 3 | 0.250 | 0.281 | +0.089 [+0.061, +0.118] | Good |
+| Fixed seed 3 | 0.250 | 0.281 | +0.089 [+0.061, +0.118] | Good; +0.036 [+0.008, +0.062] over seed 2 |
 | Fixed seed 4 | 0.186 | 0.211 | +0.021 [−0.004, +0.047] | Poor |
 | Fixed seed 5 | 0.154 | 0.172 | −0.020 [−0.042, +0.003] | Poor |
 
@@ -116,7 +116,7 @@ for s in 3 4 5; do
 done
 echo '{"heads": {}}' > $J
 .venv/bin/python $S heads --names run2_seed3 run2_seed4 run2_seed5 --out $J
-.venv/bin/python $S pairs --out $J run2_seed3-random run2_seed4-random run2_seed5-random
+.venv/bin/python $S pairs --out $J run2_seed3-random run2_seed4-random run2_seed5-random run2_seed3-run2_seed2
 .venv/bin/python $S compare --out $J
 .venv/bin/python scripts/more_seeds_report.py --out $J
 .venv/bin/python -c "import sys; sys.path.insert(0, 'scripts'); import plot_settle; plot_settle.bars()"  # README figure

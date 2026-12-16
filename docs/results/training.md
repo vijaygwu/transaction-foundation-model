@@ -1,7 +1,9 @@
 # Training metrics for the nine Mac runs
 
 All runs: `configs/pretrain_financial_decoder.yaml`, 3,000 steps × 16 sequences ×
-4,096 tokens (197M tokens), on an M5 Pro (48 GB), about 6 h 50 m each. The
+4,096 tokens (197M tokens), on an M5 Pro (48 GB), about 6 h 50 m each, at
+about 8,000 tokens/s (8.1 to 8.3 s/step) with a peak of 15.1 GB of GPU memory
+(the `mps mem` field in the logs). The
 training corpus, `data/decoder_corpus/train_corpus.txt` from notebook 02, holds
 about 254M tokens (counted as whitespace-separated tokens), so a run covers
 about 0.78 of it. Numbers are the last lines
