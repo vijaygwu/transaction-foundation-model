@@ -19,7 +19,9 @@ help a small neural network catch fraud, but how much depends on luck of the
 random seed, and an untrained decoder gets much of the way there. On the main
 fraud test, a small neural network scoring every test fraud (Test B), the best
 Mac run scores an average precision (AP) of 0.33, an untrained decoder (same
-architecture, random weights) 0.19 and XGBoost on the raw features 0.09.
+architecture, random weights) 0.19 and XGBoost on the raw features 0.09. That
+best run was picked on the test set from nine; notebook 04's default model
+scores 0.24.
 Notebook 05's own XGBoost test (Test A) shows no gain.
 
 - **Pretraining works on a Mac:** about 7 hours per run on an M5 Pro, and the
@@ -171,7 +173,7 @@ at about 8k tokens/s and peaks at about 15 GB of GPU memory:
   --validation_dataset.data_path data/decoder_corpus/val_corpus.txt \
   --step_scheduler.max_steps 3000 --step_scheduler.val_every_steps 250 \
   --step_scheduler.ckpt_every_steps 500 --val_batches 32 --log_every 10 \
-  --rng.seed 42 --output_dir models/my-decoder \
+  --rng.seed 6 --output_dir models/my-decoder \
   --checkpoint.checkpoint_dir models/my-decoder/checkpoints
 ```
 
@@ -179,12 +181,14 @@ It also saves a checkpoint every 500 steps under
 `models/my-decoder/checkpoints/` (six checkpoints, about 650 MB in total). Then
 re-run notebook 04 with `TFM_MODEL_DIR=models/my-decoder` set in the
 environment, and notebook 05 after it; notebook 04 re-extracts embeddings
-whenever the model differs from the one that made the cached ones. Seed 42 is
-the config's default. The seed decides a lot, and fewer than half of the Mac
-runs so far came out good (see [Results](#results)), so train a few: use seeds 6
-and up for new runs, since seeds 1 to 5 are already in the results. Averaging runs, as in
-[Dealing with seed luck](#dealing-with-seed-luck), is a Test B scoring option
-(`settle_embeddings.py combine`); notebooks 04 and 05 embed with one model.
+whenever the model differs from the one that made the cached ones.
+
+The seed decides a lot, and fewer than half of the Mac runs so far came out good
+(see [Results](#results)), so train a few. Seeds 1 to 5 and 42 (the config's
+default) are already in the results; `--rng.seed 42` reproduces run 2. Averaging
+runs, as in [Dealing with seed luck](#dealing-with-seed-luck), is a Test B
+scoring option (`settle_embeddings.py combine`); notebooks 04 and 05 embed with
+one model.
 
 ### Trained models in this repo
 
@@ -205,7 +209,7 @@ some cost: 0.231 against seed 2's 0.244 (−0.013 [−0.029, +0.003]).
 Five runs in the results are not included, to keep the download small:
 fixed-id seeds 3, 4 and 5, and old-id seeds 1 and 2. Seed 3 scores higher than
 seed 2 (seed-averaged AP 0.281 against 0.244; +0.036 [+0.008, +0.062]). How to
-train them is in [The five runs not in the repo](#the-five-runs-not-in-the-repo-and-seed-averaging).
+train them is in [`docs/REPRODUCING.md`](docs/REPRODUCING.md#the-five-runs-not-in-the-repo-and-seed-averaging).
 
 All Mac models were trained only on IBM's synthetic TabFormer transactions.
 They are for learning and experiments, not for scoring real transactions.
@@ -260,7 +264,7 @@ numbers across the two tests.
   resamples). They cover which transactions are in the test set, not the
   randomness of training. No correction is made for the 103 comparisons on
   Test B (51 in [`settle-embedding-result.json`](docs/results/settle-embedding-result.json),
-  14 in [`seed-ensemble.json`](docs/results/seed-ensemble.json), 38 in
+  14 in [`seed-ensemble.json`](docs/results/seed-ensemble.json), 38 new ones in
   [`more-seeds.json`](docs/results/more-seeds.json)), so treat ones that only
   just exclude zero with care.
 
@@ -434,151 +438,17 @@ neural network instead.
 
 ## Reproducing the results
 
-| Goal | Steps | Time | Output |
-|---|---|---|---|
-| Test A and its follow-ups | Steps 1 to 3 below | About 4 hours | `results-mine/embedding-robustness.json`, `results-mine/history-embeddings.json`, `results-mine/full-split-evaluation.json` |
-| Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | About 1.5 hours, with its prerequisites and the combining block | `results-mine/settle-embedding-result.json` |
-| The other five runs and seed averaging | [The five runs not in the repo](#the-five-runs-not-in-the-repo-and-seed-averaging) | About 35 hours of training, then 1 hour | `results-mine/more-seeds.json` |
+[`docs/REPRODUCING.md`](docs/REPRODUCING.md) has every command, in order, with
+times and prerequisites:
 
-Before you start:
+| Goal | Time | Section |
+|---|---|---|
+| Test A and its follow-ups | About 4 hours | [Steps 1 to 3](docs/REPRODUCING.md#reproducing-the-results) |
+| Test B for the models in this repo, and combining them | About 1.5 hours | [Test B](docs/REPRODUCING.md#test-b-the-neural-network-head-test) |
+| The five runs not in the repo, and seed averaging | About 35 hours of training, then 1 hour | [The five runs](docs/REPRODUCING.md#the-five-runs-not-in-the-repo-and-seed-averaging) |
 
-- Run notebooks 01 and 02, for the data splits and the tokenizer. Notebook 04
-  isn't needed: the scripts extract their own embeddings.
-- Run `git lfs pull` to get the models, or train your own.
-- Checkpoints trained before the fix (NVIDIA's shipped one and run 1) need
-  `--old-vocab`.
-
-The steps below take about 4 hours on an M5 Pro, most of it the two
-history-embedding extractions. They write to a new folder, `results-mine/`;
-compare its JSON files with the committed ones in `docs/results/`. Don't point
-`--out` at the committed files: `eval_full.py evaluate` and `settle_embeddings.py
-heads` skip every entry already in their output file, so they would reproduce
-nothing (and the later steps would fail on missing prediction files).
-
-```bash
-# Run all the blocks in this section in one shell: later blocks reuse $PY, $R, $S and $J.
-PY=.venv/bin/python; R=results-mine; mkdir -p $R
-
-# 1. Ten-seed evaluation of single-transaction embeddings
-#    extract: ~4 min per model; evaluate: ~35 min
-$PY scripts/eval_embedding_robustness.py extract --model models/decoder-foundation-model --out data/embeddings_shipped --old-vocab
-$PY scripts/eval_embedding_robustness.py extract --model models/decoder-mac-3k --out data/embeddings_run1 --old-vocab
-$PY scripts/eval_embedding_robustness.py extract --model models/decoder-mac-3k-fixed --out data/embeddings_run2
-$PY scripts/eval_embedding_robustness.py evaluate \
-  --embed shipped=data/embeddings_shipped run1=data/embeddings_run1 run2=data/embeddings_run2 \
-  --out $R/embedding-robustness.json
-
-# 2. Embeddings with card history
-#    timeline: a few minutes; embed: ~80 min per model; eval_history: ~20 min
-$PY scripts/extract_history_embeddings.py timeline
-$PY scripts/extract_history_embeddings.py embed --model models/decoder-mac-3k --out data/embeddings_hist_run1 --old-vocab
-$PY scripts/extract_history_embeddings.py embed --model models/decoder-mac-3k-fixed --out data/embeddings_hist_run2
-$PY scripts/eval_history.py --embed run1=data/embeddings_hist_run1 run2=data/embeddings_hist_run2 \
-  --out $R/history-embeddings.json
-
-# 3. Every validation and test fraud (needs step 2's timeline): a few minutes
-$PY scripts/eval_full.py sample
-$PY scripts/eval_full.py evaluate --cells raw raw_hist --out $R/full-split-evaluation.json
-```
-
-### Test B, the neural-network head test
-
-Most findings rest on Test B. You don't need step 2's history embeddings or
-`eval_history` for it, only these, about 15 minutes in all:
-
-- step 1's `extract` for run 1, which writes `data/embeddings_run1`; its rows
-  and labels are reused, so keep that folder name;
-- step 2's `timeline`;
-- step 3's `sample`, and `evaluate`, which writes the raw-feature predictions
-  that `compare` reads (`--cells raw` is enough:
-  `$PY scripts/eval_full.py evaluate --cells raw --out $R/full-split-evaluation.json`).
-
-Then the block below takes about 1 to 1.3 hours: six embeddings at 5 to 9
-minutes each, then about 25 minutes for the heads and comparisons. It
-reproduces the rows marked "In this repo" in the
-[Test B table](#do-the-embeddings-help-with-fraud), with their comparisons
-against the untrained decoder, raw features and tokens with no decoder:
-
-```bash
-S=scripts/settle_embeddings.py; J=$R/settle-embedding-result.json
-$PY $S random-init --out data/embeddings_full/random_model
-$PY $S embed --name random --model data/embeddings_full/random_model
-$PY $S embed --name run1 --model models/decoder-mac-3k --old-vocab
-$PY $S embed --name run2 --model models/decoder-mac-3k-fixed
-$PY $S embed --name run2_seed1 --model models/decoder-mac-3k-fixed-seed1
-$PY $S embed --name run2_seed2 --model models/decoder-mac-3k-fixed-seed2
-$PY $S embed --name shipped --model models/decoder-foundation-model --old-vocab
-$PY $S heads --tokens --names run1 run2 shipped random run2_seed1 run2_seed2 --out $J
-$PY $S compare --out $J                        # against raw XGBoost and tokens, no decoder
-$PY $S pairs --out $J run2_seed2-random run2_seed1-random run2-random run1-random shipped-random
-```
-
-Combining the three fixed-id runs in the repo (0.236 joined, 0.231 averaged;
-[`seed-ensemble.md`](docs/results/seed-ensemble.md)) reuses those embeddings,
-in about 10 minutes:
-
-```bash
-E=$R/seed-ensemble.json
-$PY $S combine --name fix3_cat --from run2 run2_seed1 run2_seed2 --how cat --out $E
-$PY $S heads --names fix3_cat --out $E
-$PY $S combine --name fix3_avg --from run2 run2_seed1 run2_seed2 --how avg --out $E
-$PY $S pairs --out $E fix3_cat-random fix3_cat-run2_seed2 fix3_avg-random fix3_avg-run2_seed2
-```
-
-### The five runs not in the repo, and seed averaging
-
-The other five Test B rows, and the seed-averaging numbers (4 of 9 good, 18 of
-20 sets, 0.244), need five more models, about 35 hours of training:
-
-- **Old-id seeds 1 and 2:** train from a worktree at commit `148aa2d` (your
-  clone must include that commit), as in
-  [`docs/plans/old-vocab-arm.md`](docs/plans/old-vocab-arm.md), into
-  `models/decoder-mac-3k-seed1` and `-seed2`. The plan checks the setup against
-  run 1's log, which isn't tracked: with seed 42 the training loss should be
-  8.9268 at step 1, 7.0970 at step 10 and 6.3679 at step 20.
-- **Fixed seeds 3, 4 and 5:** train from the current code with the command in
-  [Train a full model](#train-a-full-model), `--rng.seed 3` (4, 5) and
-  `--output_dir models/decoder-mac-3k-fixed-seed3` and
-  `--checkpoint.checkpoint_dir models/decoder-mac-3k-fixed-seed3/checkpoints`
-  (and so on), so each run keeps its own checkpoints.
-
-Then, after the block above (which leaves the untrained decoder's predictions
-in place):
-
-```bash
-for s in 1 2; do $PY $S embed --name run1_seed$s --model models/decoder-mac-3k-seed$s --old-vocab; done
-for s in 3 4 5; do $PY $S embed --name run2_seed$s --model models/decoder-mac-3k-fixed-seed$s; done
-$PY $S heads --names run1_seed1 run1_seed2 --out $J
-$PY $S compare --out $J                        # adds the two old-id seeds' baseline comparisons
-$PY $S pairs --out $J run1_seed1-random run1_seed2-random
-
-M=$R/more-seeds.json
-$PY $S heads --names run2_seed3 run2_seed4 run2_seed5 --out $M
-$PY $S compare --out $M
-$PY $S pairs --out $M run2_seed3-random run2_seed4-random run2_seed5-random run2_seed3-run2_seed2
-$PY scripts/more_seeds_report.py --out $M     # needs all nine runs' predictions: rates, 20 sets, all six
-```
-
-The other comparisons between runs are at the end of
-[`settle-embedding-result.md`](docs/results/settle-embedding-result.md) and
-[`more-seeds.md`](docs/results/more-seeds.md). The commands there write to the
-committed JSON files; replace those paths with `$J` and `$M` from above.
-
-### Other notes
-
-Step 3 stops at the raw and raw + history comparison on purpose. The plan
-required history features to beat raw features before any embedding was scored
-on the new rows, and they didn't, so the embedding steps
-(`eval_full.py embed-single` and `embed-hist`) were never run.
-
-The geometry and probe studies reuse Test B's embeddings; their commands are in
-each write-up and plan. The early check and the per-checkpoint curve also need
-each run's intermediate checkpoints, which aren't published (about 650 MB per
-run): retrain with `--step_scheduler.ckpt_every_steps 500`, as in the training
-command above, to get them.
-
-Each script's docstring lists its other options. The plans behind each
-evaluation are in [`docs/plans/`](docs/plans/).
+The commands write to a new `results-mine/` folder, to compare with the
+committed `docs/results/`.
 
 ## Running on an NVIDIA GPU
 
@@ -633,6 +503,7 @@ NVIDIA's diagram of the original pipeline:
 | `models/` | The four Mac-trained models and NVIDIA's shipped checkpoint (Git LFS) |
 | `tests/test_vocab.py` | Checks that no two tokens share an id |
 | `configs/pretrain_financial_decoder.yaml` | Model and training settings |
+| `docs/REPRODUCING.md` | Every command for rerunning the evaluations |
 | `docs/results/` | Evaluation write-ups and raw numbers |
 | `docs/plans/` | The plan written before each piece of work |
 | `docs/class-explainer.html` | An illustrated explainer of the model for undergraduates; download it and open it in a browser |
