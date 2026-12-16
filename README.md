@@ -24,15 +24,19 @@ affiliated with NVIDIA.
   collision ([Known issues](#known-issues)).
 - **The embeddings carry fraud signal with a neural network on top.** Read by
   a small network, every Mac run beats raw features with XGBoost and the same
-  network on the tokens with no decoder (Test B). Read by XGBoost, as in
+  network on the tokens with no decoder (Test B: a small network scoring every
+  test fraud; Test A: notebook 05's XGBoost on a 100k sample; see
+  [How fraud is measured](#how-fraud-is-measured)). Read by XGBoost, as in
   notebook 05, they don't beat raw features (Test A).
 - **But pretraining isn't the whole reason.** An untrained decoder (same
   architecture, random weights) also beats raw features, and only 3 of 6 Mac
   runs beat it (Test B).
 - **Which run comes out good is down to the random seed,** and no cheap check
-  tried (an early score, 6 geometry measures, 2 probes) predicts it. Training
-  three seeds and combining them is the safest bet so far, based on one set of
-  three ([details](#dealing-with-seed-luck)).
+  tried separates good runs from poor ones: the step-1,000 score keeps the rough
+  order (Spearman 0.83) but the groups overlap, and 6 geometry measures and 2
+  probes don't separate them either. Training three seeds and combining them is
+  the safest bet so far, based on one set of three
+  ([details](#dealing-with-seed-luck)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.svg">
@@ -44,7 +48,8 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
 
 **Contents:** [What's different](#whats-different-from-nvidias-original) ·
 [Known issues](#known-issues) · [Quickstart on a Mac](#quickstart-on-a-mac) ·
-[Results](#results) · [Reproducing the results](#reproducing-the-results) ·
+[Results](#results) · [How fraud is measured](#how-fraud-is-measured) ·
+[Reproducing the results](#reproducing-the-results) ·
 [Running on an NVIDIA GPU](#running-on-an-nvidia-gpu) ·
 [Repo map](#repo-map) · [Model architecture](#model-architecture) ·
 [Software](#software) · [Credits and license](#credits-and-license) ·
@@ -80,7 +85,7 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
   checkpoint and Mac run 1. The supported way to use them is the evaluation
   scripts with `--old-vocab` (see [Reproducing the results](#reproducing-the-results)).
   Notebook 04 on the current code would give them the wrong month ids, and
-  commit `148aa2d` (the last with the old ids) predates the Mac-run models and
+  commit `148aa2d` (the one the old-id runs were trained from) predates the Mac-run models and
   `TFM_MODEL_DIR`, so running the notebooks there isn't supported.
 - **XGBoost scores vary on CPU.** XGBoost draws different random numbers on CPU
   than on GPU, and the 100k evaluation sample holds only 112 test frauds, so
@@ -210,7 +215,7 @@ They are for learning and experiments, not for scoring real transactions.
 |---|---|---|---|---|
 | Embeddings + a neural network beat raw features + XGBoost | B | All six Mac runs +0.078 to +0.241 seed-averaged AP | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 3 of 6 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
-| A good seed can be spotted early or without labels | B | An early score, 6 geometry measures, 2 probes | Not shown | [Seed luck](#dealing-with-seed-luck) |
+| A good seed can be spotted early or without labels | B | Step-1,000 score: Spearman 0.83, but good and poor overlap; 6 geometry measures and 2 probes don't separate them | Not shown | [Seed luck](#dealing-with-seed-luck) |
 | Combining three seeds is about as good as the best one | B | −0.007 [−0.024, +0.010] against the best | Not shown worse, on one set of three | [Seed luck](#dealing-with-seed-luck) |
 | Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw: −0.020 to −0.046 seed-averaged AP | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
 
