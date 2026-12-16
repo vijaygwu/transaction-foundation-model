@@ -105,7 +105,10 @@ The other five Test B rows, and the seed-averaging numbers (4 of 9 good, 18 of
 - **Old-id seeds 1 and 2:** train from a worktree at commit `148aa2d` (your
   clone must include that commit), as in
   [`docs/plans/old-vocab-arm.md`](plans/old-vocab-arm.md), into
-  `models/decoder-mac-3k-seed1` and `-seed2`. The plan checks the setup against
+  `models/decoder-mac-3k-seed1` and `-seed2`. The plan's commands run the old
+  trainer from the worktree but give absolute paths (`$REPO`) for the config,
+  notebook 02's corpus and the output folders, so the models land in your main
+  checkout's `models/`. It checks the setup against
   run 1's log, which isn't tracked: with seed 42 the training loss should be
   8.9268 at step 1, 7.0970 at step 10 and 6.3679 at step 20.
 - **Fixed seeds 3, 4 and 5:** train from the current code with the command in
@@ -122,7 +125,9 @@ for s in 1 2; do $PY $S embed --name run1_seed$s --model models/decoder-mac-3k-s
 for s in 3 4 5; do $PY $S embed --name run2_seed$s --model models/decoder-mac-3k-fixed-seed$s; done
 $PY $S heads --names run1_seed1 run1_seed2 --out $J
 $PY $S compare --out $J                        # adds the two old-id seeds' baseline comparisons
-$PY $S pairs --out $J run1_seed1-random run1_seed2-random
+$PY $S pairs --out $J run1_seed1-random run1_seed2-random \
+  run1-run2 run1-run2_seed1 run1-run2_seed2 run2_seed2-run2 run2_seed2-run2_seed1 run2_seed1-run2 \
+  run1-run1_seed1 run1-run1_seed2 run1_seed2-run1_seed1 run1_seed2-run2_seed2 run2_seed1-run1_seed1
 
 M=$R/more-seeds.json
 $PY $S heads --names run2_seed3 run2_seed4 run2_seed5 --out $M
@@ -131,10 +136,10 @@ $PY $S pairs --out $M run2_seed3-random run2_seed4-random run2_seed5-random run2
 $PY scripts/more_seeds_report.py --out $M     # needs all nine runs' predictions: rates, 20 sets, all six
 ```
 
-The other comparisons between runs are at the end of
-[`settle-embedding-result.md`](results/settle-embedding-result.md) and
-[`more-seeds.md`](results/more-seeds.md). The commands there write to the
-committed JSON files; replace those paths with `$J` and `$M` from above.
+That gives all 18 between-head comparisons in
+[`settle-embedding-result.json`](results/settle-embedding-result.json). The
+write-ups list the same commands, but write to the committed JSON files; use
+these instead.
 
 ## Other notes
 

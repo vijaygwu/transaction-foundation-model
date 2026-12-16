@@ -16,13 +16,14 @@ affiliated with NVIDIA.
 
 **Key findings.** In short: pretraining runs fine on a Mac, and its embeddings
 help a small neural network catch fraud, but how much depends on luck of the
-random seed, and an untrained decoder gets much of the way there. On the main
-fraud test, a small neural network scoring every test fraud (Test B), the best
-Mac run scores an average precision (AP) of 0.33, an untrained decoder (same
-architecture, random weights) 0.19 and XGBoost on the raw features 0.09. That
-best run was picked on the test set from nine; notebook 04's default model
-scores 0.24.
-Notebook 05's own XGBoost test (Test A) shows no gain.
+random seed, and an untrained decoder gets much of the way there.
+
+On the main fraud test, a small neural network scoring every test fraud (Test
+B), the best Mac run scores a seed-averaged average precision (AP) of 0.33. That
+is run 1, with the old token ids, picked on the test set from nine runs.
+Notebook 04's default model scores 0.24, an untrained decoder (same
+architecture, random weights) 0.19, and XGBoost on the raw features 0.09 (a
+5-seed ensemble). Notebook 05's own XGBoost test (Test A) shows no gain.
 
 - **Pretraining works on a Mac:** about 7 hours per run on an M5 Pro, and the
   model predicts the next token instead of copying the current one.
@@ -262,9 +263,9 @@ numbers across the two tests.
   0.190 against 0.171), and Test B's comparisons use it.
 - **Intervals** are 95% paired bootstrap intervals over test transactions (1,000
   resamples). They cover which transactions are in the test set, not the
-  randomness of training. No correction is made for the 103 comparisons on
+  randomness of training. No correction is made for the 102 comparisons on
   Test B (51 in [`settle-embedding-result.json`](docs/results/settle-embedding-result.json),
-  14 in [`seed-ensemble.json`](docs/results/seed-ensemble.json), 38 new ones in
+  14 in [`seed-ensemble.json`](docs/results/seed-ensemble.json), 37 new ones in
   [`more-seeds.json`](docs/results/more-seeds.json)), so treat ones that only
   just exclude zero with care.
 
@@ -343,12 +344,10 @@ tested how often averaging works
 |---|---|
 | How many runs are good? | 4 of 9 (Wilson 95% interval 0.19 to 0.73); fixed ids alone, 2 of 6 (0.10 to 0.70) |
 | How often do three seeds hold no good run? | Estimated 1 in 6 from all runs, 3 in 10 from fixed-id runs; 4 of the 20 actual sets of three fixed-id runs |
-| Does a 3-run average beat the untrained decoder? | In 18 of 20 sets; the two that don't hold only poor runs |
+| Does a 3-run average beat the untrained decoder? | In 18 of 20 sets. But a 3-run average combines 30 heads against the untrained decoder's 10, and 2 of the 4 sets made only of poor runs also beat it, so part of the gain is ensemble size |
 | Does it match the best run? | Usually not: the sets average 0.244 (0.202 to 0.290) against seed 3's 0.281, and all six averaged score −0.028 [−0.048, −0.009] below it |
 
-Two caveats: seed 3 was picked on test AP, which flatters it slightly, and a
-3-run average combines 30 heads against the untrained decoder's 10, so part of
-the gain may be ensemble size. More detail, including the score at each training
+Seed 3 was picked on test AP, which flatters it slightly. More detail, including the score at each training
 checkpoint, is in
 [`settle-embedding-result.md`](docs/results/settle-embedding-result.md); the
 first version of this test, on the 100k sample, is in
