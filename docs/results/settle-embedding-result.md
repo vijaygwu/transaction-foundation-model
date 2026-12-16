@@ -168,6 +168,9 @@ fixed seed 1 minus old seed 1 +0.037 [+0.017, +0.057].
   checkpoint curve, the score at step 1,000 put the runs in the same order as
   the score at step 3,000. Four runs aren't enough to rely on it, but if it
   holds, a poor seed could be dropped after a third of the training time.
+  **Tested: it doesn't hold.** Fixed-id seed 2 scores 0.140 at step 1,000
+  and ends good; run 2 scores 0.162 and ends poor. See
+  [early-check.md](early-check.md).
 
 ## Limits
 
