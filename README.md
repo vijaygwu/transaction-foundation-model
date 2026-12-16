@@ -16,10 +16,13 @@ affiliated with NVIDIA.
 
 **Key findings.** In short: pretraining runs fine on a Mac, and its embeddings
 help a small neural network catch fraud, but how much depends on luck of the
-random seed, and an untrained decoder gets much of the way there. Fraud is
-scored two ways: Test A is notebook 05's XGBoost on a 100k sample, and Test B a
-small neural network scoring every test fraud
-([details](#how-fraud-is-measured)).
+random seed, and an untrained decoder gets much of the way there.
+
+Terms used throughout ([details](#how-fraud-is-measured)):
+**Test A** is notebook 05's XGBoost on a 100k sample; **Test B** is a small
+neural network scoring every test fraud. Both report average precision (AP).
+The **untrained decoder** has the same architecture with random weights. A
+**good run** beats it with a 95% interval above zero.
 
 - **Pretraining works on a Mac.** A full run takes about 7 hours on an M5 Pro,
   and the model predicts the next token instead of copying the current one, as
@@ -32,7 +35,7 @@ small neural network scoring every test fraud
   features, and only 4 of 9 Mac runs beat it.
 - **The random seed decides, and nothing cheap predicts it.** Averaging three
   seeds is the insurance: 18 of 20 sets of three beat the untrained decoder,
-  though a typical set scores below the best single run
+  though 19 of 20 score below the best single run
   ([details](#dealing-with-seed-luck)).
 
 <picture>
@@ -61,7 +64,7 @@ The pipeline as it runs on a Mac. NVIDIA's diagram of the original is
 | Shorter padding in notebook 04 | Inputs are padded to 16 tokens, not 128. Each input is 14 tokens (`<bos>`, 12 fields, `<eos>`), so the embeddings are identical (max difference 0.0) and extraction is about 10x faster |
 | Two bugs found | A label-shift bug (fixed in the Mac trainer only) and a token id collision (fixed everywhere); see [Known issues](#known-issues) |
 | Four Mac-trained models included | Five more runs are evaluated but not shipped. 3,000 steps each, about 7 hours each on an M5 Pro, downloaded with Git LFS alongside NVIDIA's checkpoint ([list](#trained-models-in-this-repo)) |
-| More fraud evaluations | Ten-seed, card-history and full-split evaluations, a neural-network head test, and four studies of seed variation, each with a plan written first ([`docs/plans/`](docs/plans/)) and a write-up ([`docs/results/`](docs/results/)) |
+| More fraud evaluations | Ten-seed, card-history and full-split evaluations, a neural-network head test, and five studies of seed variation (early check, embedding geometry, probes, combining seeds, more seeds), each with a plan written first ([`docs/plans/`](docs/plans/)) and a write-up ([`docs/results/`](docs/results/)) |
 
 ## Known issues
 
@@ -217,15 +220,12 @@ They are for learning and experiments, not for scoring real transactions.
 
 ## Results
 
-Test A is notebook 05's XGBoost; Test B is a small neural network scoring every
-test fraud ([How fraud is measured](#how-fraud-is-measured), below the table).
-
 | Claim | Test | Key number | Verdict | Details |
 |---|---|---|---|---|
 | Embeddings + a neural network beat raw features + XGBoost | B | All nine Mac runs +0.078 to +0.241 seed-averaged AP | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 4 of 9 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
 | A good seed can be spotted early or without labels | B | Step-1,000 score: Spearman 0.83, but good and poor overlap; 6 geometry measures and 2 probes don't separate them | Not shown | [Seed luck](#dealing-with-seed-luck) |
-| Averaging three seeds is a safe bet | B | 18 of 20 sets of three beat an untrained decoder; they average 0.244, the best run 0.281 | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
+| Averaging three seeds is a safe bet | B | 18 of 20 sets of three beat an untrained decoder; 19 of 20 score below the best run (mean of the sets 0.244, best run 0.281) | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
 | Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw: −0.020 to −0.046 seed-averaged AP | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
 
 ### How fraud is measured
@@ -284,7 +284,7 @@ seed-averaged AP from the untrained decoder, as a bootstrap mean with its
 interval. **Verdict** is "Better" or "Worse" when the interval excludes zero and
 "Can't tell" when it includes zero.
 
-| Run | Token ids | Seed | In this repo | Fraud AP | Seed-averaged AP | Minus untrained | Verdict |
+| Run | Token ids | Seed | In this repo | Per-seed mean AP | Seed-averaged AP | Minus untrained | Verdict |
 |---|---|---|---|---|---|---|---|
 | Run 1 | Old | 42 | Yes | 0.287 | 0.326 | +0.136 [+0.108, +0.165] | Better |
 | Old-id seed 2 | Old | 2 | No | 0.262 | 0.294 | +0.102 [+0.077, +0.131] | Better |
@@ -401,6 +401,9 @@ the interval only just excludes zero: its upper bound is −0.00008). The last r
 is computed on seed-averaged predictions, so it is not the difference of the
 mean rows.
 
+<details>
+<summary>A chart of this table, and how to read its rows</summary>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/results-dark.png">
   <img src="assets/results-light.png" alt="Next-token accuracy and embeddings-only fraud average precision for the shipped model and both Mac runs">
@@ -417,6 +420,8 @@ mean rows.
   XGBoost hyperparameters; "tuned" picks them from a 12-configuration search on
   validation AP. In `embedding-robustness.json`, keys ending `_A` mean notebook
   05's settings and `_B` mean tuned; they are not Test A and Test B.
+
+</details>
 
 On Test A the Mac embeddings carry more fraud signal than the shipped model's,
 and run 1's more than run 2's. Test B above shows that seeds alone spread as
@@ -559,7 +564,7 @@ $PY $S heads --names run1_seed1 run1_seed2 --out $J
 $PY $S compare --out $J                        # adds the two old-id seeds' baseline comparisons
 $PY $S pairs --out $J run1_seed1-random run1_seed2-random
 
-M=$R/more-seeds.json; echo '{"heads": {}}' > $M
+M=$R/more-seeds.json
 $PY $S heads --names run2_seed3 run2_seed4 run2_seed5 --out $M
 $PY $S compare --out $M
 $PY $S pairs --out $M run2_seed3-random run2_seed4-random run2_seed5-random run2_seed3-run2_seed2
