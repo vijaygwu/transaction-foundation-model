@@ -6,7 +6,7 @@ commands run from the repo root.
 | Goal | Steps | Time | Output |
 |---|---|---|---|
 | Test A and its follow-ups | Steps 1 to 3, just below | About 4 hours | `results-mine/embedding-robustness.json`, `results-mine/history-embeddings.json`, `results-mine/full-split-evaluation.json` |
-| Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | About 1.5 hours, with its prerequisites and the combining block | `results-mine/settle-embedding-result.json`, `results-mine/seed-ensemble.json` |
+| Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | About 1.75 hours, with its prerequisites and the combining block | `results-mine/settle-embedding-result.json`, `results-mine/seed-ensemble.json` |
 | The other five runs and seed averaging | [The five runs not in the repo](#the-five-runs-not-in-the-repo-and-seed-averaging) | About 35 hours of training, then 1 hour | `results-mine/more-seeds.json` |
 
 Before you start:
@@ -170,10 +170,29 @@ on the new rows, and they didn't, so the embedding steps
 (`eval_full.py embed-single` and `embed-hist`) were never run.
 
 The geometry and probe studies reuse Test B's embeddings; their commands are in
-each write-up and plan. The early check and the per-checkpoint curve also need
-each run's intermediate checkpoints, which aren't published (about 650 MB per
-run): retrain with `--step_scheduler.ckpt_every_steps 500`, as in the README's
-[training command](../README.md#train-a-full-model), to get them.
+each write-up and plan.
+
+The per-checkpoint curve and the early check need each run's intermediate
+checkpoints, which aren't published (about 650 MB per run): retrain with
+`--step_scheduler.ckpt_every_steps 500`, as in the README's
+[training command](../README.md#train-a-full-model), to get them. Then, with
+5 head seeds per checkpoint (about 10 minutes each):
+
+```bash
+C=$R/settle-checkpoints.json
+ck() { $PY $S embed --name $1 --model $2 $3; $PY $S heads --names $1 --seeds 5 --no-preds --out $C; }
+for st in 500 1000 1500 2000 2500; do
+  ck r1_$st models/decoder-mac-3k/checkpoints/epoch_0_step_$st --old-vocab
+  ck r2_$st models/decoder-mac-3k-fixed/checkpoints/epoch_0_step_$st
+done
+for s in 1 2; do for st in 500 1000 1500 2000 2500 3000; do
+  ck o${s}_$st models/decoder-mac-3k-seed$s/checkpoints/epoch_0_step_$st --old-vocab
+done; ck f${s}_1000 models/decoder-mac-3k-fixed-seed$s/checkpoints/epoch_0_step_1000; done
+$PY $S heads --names run1 run2 --seeds 5 --no-preds --out $C   # step 3,000 of runs 1 and 2
+```
+
+`scripts/plot_settle.py` draws the curve and the README's fraud chart from the
+committed JSON files in `docs/results/`, not from `results-mine/`.
 
 Each script's docstring lists its other options. The plans behind each
 evaluation are in [`docs/plans/`](plans/).

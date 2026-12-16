@@ -20,10 +20,12 @@ random seed, and an untrained decoder gets much of the way there.
 
 On the main fraud test (Test B: a small neural network scoring every test
 fraud), fraud-catching is measured as average precision (AP, 0 to 1, higher is
-better). The three Mac runs in this repo, trained after a token-id fix and
-averaged, score 0.231, against 0.190 for a decoder with the same architecture
-but random weights, and 0.086 for XGBoost on the raw features. Single runs range
-from 0.164 to 0.326 depending on the random seed. Notebook 05's own XGBoost
+better), averaged over 10 network seeds. The three Mac runs in this repo,
+trained after a token-id fix and averaged, score 0.231, against 0.190 for an
+untrained decoder (same architecture, random weights) and 0.086 for XGBoost on
+the raw features. Across all nine Mac runs, single runs range from 0.164 to
+0.326 depending on the random seed. Terms are defined in full at the start of
+[Results](#results). Notebook 05's own XGBoost
 test (Test A) shows no gain.
 
 - **Pretraining works on a Mac:** about 7 hours per run on an M5 Pro, and the
@@ -206,7 +208,8 @@ trained on a Mac:
 | `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (58 MB) | Old |
 
 Seed 2 was picked on test AP, so expect it to do a little worse on new data.
-In Test B, averaging the three fixed-id runs' scores is the safer choice, at
+In Test B, averaging the scores of the three fixed-id runs in this repo is the
+safer choice, at
 some cost: 0.231 against seed 2's 0.244 (−0.013 [−0.029, +0.003]).
 
 Five runs in the results are not included, to keep the download small:
@@ -267,12 +270,12 @@ numbers across the two tests.
   0.190 against 0.171), and Test B's comparisons use it.
 - **Intervals** are 95% paired bootstrap intervals over test transactions (1,000
   resamples). They cover which transactions are in the test set, not the
-  randomness of training. No correction is made for the 102 comparisons on
-  Test B (51 in [`settle-embedding-result.json`](docs/results/settle-embedding-result.json),
-  14 in [`seed-ensemble.json`](docs/results/seed-ensemble.json), and 38 in
-  [`more-seeds.json`](docs/results/more-seeds.json), one of which repeats a
-  `seed-ensemble.json` comparison), so treat ones that only
-  just exclude zero with care.
+  randomness of training. No correction is made for the 102 distinct comparisons
+  on Test B: 51 in [`settle-embedding-result.json`](docs/results/settle-embedding-result.json),
+  14 in [`seed-ensemble.json`](docs/results/seed-ensemble.json), and 37 of the
+  47 in [`more-seeds.json`](docs/results/more-seeds.json) (the other 10 repeat
+  ones in the first two files). Treat ones that only just exclude zero with
+  care.
 
 ### Do the embeddings help with fraud?
 
@@ -449,7 +452,7 @@ times and prerequisites:
 | Goal | Time | Section |
 |---|---|---|
 | Test A and its follow-ups | About 4 hours | [Steps 1 to 3](docs/REPRODUCING.md#reproducing-the-results) |
-| Test B for the models in this repo, and combining them | About 1.5 hours | [Test B](docs/REPRODUCING.md#test-b-the-neural-network-head-test) |
+| Test B for the models in this repo, and combining them | About 1.75 hours | [Test B](docs/REPRODUCING.md#test-b-the-neural-network-head-test) |
 | The five runs not in the repo, and seed averaging | About 35 hours of training, then 1 hour | [The five runs](docs/REPRODUCING.md#the-five-runs-not-in-the-repo-and-seed-averaging) |
 
 The commands write to a new `results-mine/` folder, to compare with the
