@@ -3,6 +3,11 @@
 Plan: [docs/plans/seed-ensemble.md](../plans/seed-ensemble.md). No training:
 the six final runs' embeddings were reused.
 
+**Update:** three more fixed-id seeds ([more-seeds.md](more-seeds.md)) put good
+runs at 4 of 9. Averaging any three of the six fixed-id runs beats the untrained
+decoder in 18 of 20 sets, including two sets made only of poor runs, so the
+second point below holds for two poor runs but not always for three.
+
 **Result:**
 
 - **Combining works** by the plan's rule. Joining the three fixed-id runs
