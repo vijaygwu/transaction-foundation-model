@@ -59,8 +59,11 @@ bootstrap, and its values differ by 0.002 at most.
 - **Rate:** 4 good of 9 = 0.44, Wilson 95% interval [0.19, 0.73].
 - **Chance 3 seeds are all poor:** (1 − 0.44)³ = 0.17. With the ends of the rate's
   interval it ranges from 0.02 to 0.53.
-- **Fixed ids alone:** 2 good of 6, against 2 of 3 with old ids. The groups are
-  too small to say the id fix changed the rate.
+- **Fixed ids alone:** 2 good of 6 (Wilson [0.10, 0.70]), against 2 of 3 with
+  old ids. The groups are too small to say the id fix changed the rate. From the
+  2-of-6 rate, the estimated chance that 3 fixed-id seeds are all poor is
+  (4/6)³ = 0.30 (0.03 to 0.74). Among the 20 actual sets of three fixed-id runs,
+  4 are all poor (`good_rate_fixed_ids` in the JSON).
 
 ## Averaging fixed-id runs
 

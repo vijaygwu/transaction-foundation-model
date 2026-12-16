@@ -27,6 +27,13 @@ def wilson(k, n, z=1.96):
     return [c - h, c + h]
 
 
+def good_rate(runs, names):
+    k, n = sum(runs[x]["good"] for x in names), len(names)
+    lo, hi = wilson(k, n)
+    return {"good": k, "runs": n, "rate": k / n, "wilson95": [lo, hi],
+            "p_three_all_poor": (1 - k / n) ** 3, "p_three_all_poor_range": [(1 - hi) ** 3, (1 - lo) ** 3]}
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--out", required=True, type=Path)
     out = ap.parse_args().out
@@ -41,10 +48,8 @@ def main():
         runs[n] = {"ap": F.wap(yt, P[n], wt), "minus_random": d, "good": d["ci95"][0] > 0}
         F.log(f"  {n:12s} AP {runs[n]['ap']:.4f}  minus random {d['mean']:+.4f} "
               f"[{d['ci95'][0]:+.4f}, {d['ci95'][1]:+.4f}]  {'good' if runs[n]['good'] else 'poor'}")
-    k, n = sum(r["good"] for r in runs.values()), len(runs)
-    lo, hi = wilson(k, n)
-    rate = {"good": k, "runs": n, "rate": k / n, "wilson95": [lo, hi],
-            "p_three_all_poor": (1 - k / n) ** 3, "p_three_all_poor_range": [(1 - hi) ** 3, (1 - lo) ** 3]}
+    rate = good_rate(runs, ALL9)
+    k, n, (lo, hi) = rate["good"], rate["runs"], rate["wilson95"]
     F.log(f"good runs {k}/{n} = {k/n:.2f}, Wilson [{lo:.2f}, {hi:.2f}]; "
           f"P(3 all poor) {rate['p_three_all_poor']:.3f} [{rate['p_three_all_poor_range'][0]:.3f}, "
           f"{rate['p_three_all_poor_range'][1]:.3f}]")
@@ -64,7 +69,12 @@ def main():
     summary = {"count": len(subs), "mean_ap": float(np.mean(aps)), "min_ap": min(aps), "max_ap": max(aps),
                "beat_random": sum(s["beats_random"] for s in subs)}
     F.log(f"3-run averages: {summary}")
-    res["more_seeds"] = {"runs": runs, "good_rate": rate, "fixed6_avg": all6,
+    poor = [x for x in FIXED if not runs[x]["good"]]
+    rate_fixed = good_rate(runs, FIXED)
+    rate_fixed["observed_all_poor_sets_of_3"] = [len(list(itertools.combinations(poor, 3))),
+                                                 len(list(itertools.combinations(FIXED, 3)))]
+    F.log(f"fixed ids only: {rate_fixed}")
+    res["more_seeds"] = {"runs": runs, "good_rate": rate, "good_rate_fixed_ids": rate_fixed, "fixed6_avg": all6,
                          "fixed_3run_subsets": {"summary": summary, "each": subs}}
     json.dump(res, open(out, "w"), indent=2)
 

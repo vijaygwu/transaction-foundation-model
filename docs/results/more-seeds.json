@@ -711,6 +711,24 @@
           "beats_random": true
         }
       ]
+    },
+    "good_rate_fixed_ids": {
+      "good": 2,
+      "runs": 6,
+      "rate": 0.3333333333333333,
+      "wilson95": [
+        0.09676933255921683,
+        0.7000116786584712
+      ],
+      "p_three_all_poor": 0.2962962962962964,
+      "p_three_all_poor_range": [
+        0.02699684688496313,
+        0.7368787360729694
+      ],
+      "observed_all_poor_sets_of_3": [
+        4,
+        20
+      ]
     }
   },
   "raw_xgboost_ensemble_ap": 0.08613004470124032,

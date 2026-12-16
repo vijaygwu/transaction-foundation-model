@@ -14,7 +14,12 @@ study or extend NVIDIA's example without a data-center GPU.
 This repo is based on NVIDIA's code (Apache 2.0). It is not maintained by or
 affiliated with NVIDIA.
 
-**Key findings**
+**Key findings.** In short: pretraining runs fine on a Mac, and its embeddings
+help a small neural network catch fraud, but how much depends on luck of the
+random seed, and an untrained decoder gets much of the way there. Fraud is
+scored two ways: Test A is notebook 05's XGBoost on a 100k sample, and Test B a
+small neural network scoring every test fraud
+([details](#how-fraud-is-measured)).
 
 - **Pretraining works on a Mac.** A full run takes about 7 hours on an M5 Pro.
   The model predicts the next token rather than copying the current one: its
@@ -26,7 +31,6 @@ affiliated with NVIDIA.
   a small network, every Mac run beats raw features with XGBoost, and beats the
   same network on the tokens with no decoder (Test B).
 - **Read by XGBoost, as in notebook 05, they don't beat raw features** (Test A).
-  The two tests are defined in [How fraud is measured](#how-fraud-is-measured).
 - **But pretraining isn't the whole reason.** An untrained decoder (same
   architecture, random weights) also beats raw features, and only 4 of 9 Mac
   runs beat it (Test B).
@@ -264,8 +268,10 @@ numbers across the two tests.
   Test B's 51 comparisons in the head test (33 against the raw-feature and
   token baselines, 18 between neural-network heads: `diffs` and `mlp_pairs` in
   [`settle-embedding-result.json`](docs/results/settle-embedding-result.json)),
-  or the 14 more in the seed-combining study
-  ([`seed-ensemble.json`](docs/results/seed-ensemble.json)), so treat ones that
+  the 14 more in the seed-combining study
+  ([`seed-ensemble.json`](docs/results/seed-ensemble.json)), or the 37 in the
+  more-seeds study (15 for the new runs against baselines and the untrained
+  decoder, 22 for averaged sets: [`more-seeds.json`](docs/results/more-seeds.json)), so treat ones that
   only just exclude zero with care.
 
 ### Do the embeddings help with fraud?
@@ -298,7 +304,8 @@ interval. **Verdict** is "Better" or "Worse" when the interval excludes zero and
 
 ¹ 98.9% of bootstrap resamples fall below zero (`p_le_0` in the JSON), a
 one-sided p of about 0.011. With the 51 comparisons in
-`settle-embedding-result.json` corrected for, it would not count as worse.
+`settle-embedding-result.json` corrected for, let alone the later ones, it would
+not count as worse.
 Fixed seeds 3 to 5 were added later
 ([`more-seeds.md`](docs/results/more-seeds.md)).
 
@@ -351,7 +358,8 @@ Three more fixed-id seeds (3, 4 and 5) then tested how often this works
 - **Good runs are 4 of 9** (Wilson 95% interval 0.19 to 0.73), so about 1 in 6
   sets of three seeds holds no good one (0.02 to 0.53). Counting fixed-id runs
   alone, the ids you'd train with today, good runs are 2 of 6 (0.10 to 0.70),
-  and about 1 in 3 sets of three holds no good one (0.03 to 0.74).
+  which puts the estimate at about 1 in 3 (0.03 to 0.74). Of the 20 actual sets
+  of three fixed-id runs, 4 hold no good run (1 in 5).
 - **Averaging three fixed-id runs' fraud scores beats the untrained decoder in
   18 of the 20 possible sets.** The two that don't hold only poor runs; two
   other all-poor sets still beat it, narrowly.
@@ -490,8 +498,10 @@ $PY scripts/eval_full.py sample
 $PY scripts/eval_full.py evaluate --cells raw raw_hist --out $R/full-split-evaluation.json
 ```
 
-Test B, which most findings rest on, needs the timeline from step 2 and the
-sample from step 3. It takes about 5 minutes per model to embed plus 5 minutes
+Test B, which most findings rest on, needs files from all three steps above:
+step 1's `data/embeddings_run1` (its rows and labels are reused, so keep that
+folder name), step 2's timeline, and step 3's `sample` and `evaluate` (which
+writes the raw-feature predictions that `compare` reads). It takes about 5 minutes per model to embed plus 5 minutes
 to score. It reproduces the rows marked "In this repo" in the
 [Test B table](#do-the-embeddings-help-with-fraud) and their comparisons with
 the untrained decoder, raw features and tokens with no decoder:
@@ -515,6 +525,17 @@ trained first. Their commands, and the remaining comparisons, are at the end
 of [`settle-embedding-result.md`](docs/results/settle-embedding-result.md) and
 [`more-seeds.md`](docs/results/more-seeds.md). Those write-ups set `J` to the
 committed file; set it to a file in `results-mine/` instead.
+
+Those cover the per-run rows for seeds 3 to 5 and the seed-averaging numbers
+(0.244, 18 of 20, 4 of 9). Once the five extra runs are trained and embedded as
+above, the averaging study is:
+
+```bash
+J=$R/more-seeds.json; echo '{"heads": {}}' > $J
+$PY $S heads --names run2_seed3 run2_seed4 run2_seed5 --out $J
+$PY $S compare --out $J
+$PY scripts/more_seeds_report.py --out $J   # good-run rates, all 20 sets of three, all six averaged
+```
 
 Step 3 stops at the raw and raw + history comparison on purpose. The plan
 required history features to beat raw features before any embedding was scored
