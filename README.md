@@ -207,8 +207,9 @@ trained on a Mac:
 | `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (58 MB) | Old |
 
 Seed 2 was picked on test AP, so expect it to do a little worse on new data.
-Averaging the three fixed-id runs here is the more robust choice; see [Dealing
-with seed luck](#dealing-with-seed-luck).
+Averaging the three fixed-id runs here is the safer choice, at some cost: it
+scores 0.231 against seed 2's 0.244 (−0.013 [−0.029, +0.003]). See [Dealing with
+seed luck](#dealing-with-seed-luck).
 
 Five runs in the results are not included, to keep the download small:
 
@@ -224,9 +225,8 @@ They are for learning and experiments, not for scoring real transactions.
 
 ## Results
 
-Test A is notebook 05's XGBoost on a 100k sample; Test B is a small neural
-network scoring every test fraud. Both are defined in
-[How fraud is measured](#how-fraud-is-measured), below the table.
+Test A is notebook 05's XGBoost; Test B is a small neural network scoring every
+test fraud ([How fraud is measured](#how-fraud-is-measured), below the table).
 
 | Claim | Test | Key number | Verdict | Details |
 |---|---|---|---|---|
@@ -463,7 +463,8 @@ neural network instead.
 
 Before you start:
 
-- Run notebooks 01, 02 and 04.
+- Run notebooks 01 and 02, for the data splits and the tokenizer. Notebook 04
+  isn't needed: the scripts extract their own embeddings.
 - Run `git lfs pull` to get the models, or train your own.
 - Checkpoints trained before the fix (NVIDIA's shipped one and run 1) need
   `--old-vocab`.
@@ -508,8 +509,9 @@ Most findings rest on Test B. You don't need step 2's history embeddings or
 - step 1's `extract` for run 1, which writes `data/embeddings_run1`; its rows
   and labels are reused, so keep that folder name;
 - step 2's `timeline`;
-- step 3's `sample`, and `evaluate --cells raw`, which writes the raw-feature
-  predictions that `compare` reads.
+- step 3's `sample`, and `evaluate`, which writes the raw-feature predictions
+  that `compare` reads (`--cells raw` is enough:
+  `$PY scripts/eval_full.py evaluate --cells raw --out $R/full-split-evaluation.json`).
 
 Then each model takes about 5 minutes to embed, and scoring about 5 minutes.
 This block reproduces the rows marked "In this repo" in the
@@ -549,6 +551,7 @@ in place):
 for s in 1 2; do $PY $S embed --name run1_seed$s --model models/decoder-mac-3k-seed$s --old-vocab; done
 for s in 3 4 5; do $PY $S embed --name run2_seed$s --model models/decoder-mac-3k-fixed-seed$s; done
 $PY $S heads --names run1_seed1 run1_seed2 --out $J
+$PY $S compare --out $J                        # adds the two old-id seeds' baseline comparisons
 $PY $S pairs --out $J run1_seed1-random run1_seed2-random
 
 M=$R/more-seeds.json; echo '{"heads": {}}' > $M
@@ -559,9 +562,10 @@ $PY scripts/more_seeds_report.py --out $M     # needs all nine runs' predictions
 ```
 
 The other comparisons between runs are listed at the end of
-[`settle-embedding-result.md`](docs/results/settle-embedding-result.md); that
-write-up, like [`more-seeds.md`](docs/results/more-seeds.md), sets `J` to the
-committed file, so point it at `results-mine/` instead.
+[`settle-embedding-result.md`](docs/results/settle-embedding-result.md), which
+writes to `docs/results/settle-embedding-result.json` directly, and
+[`more-seeds.md`](docs/results/more-seeds.md), which sets `J` to the committed
+file. Replace those paths with `$J` and `$M` from above.
 
 ### Other notes
 

@@ -26,7 +26,7 @@ what the comparisons use.
 |---|---|---|
 | Best single fixed-id run (seed 2) | 0.219 | 0.244 |
 | **3 fixed-id runs, joined** (`fix3_cat`) | 0.200 | 0.236 |
-| 3 fixed-id runs, scores averaged (`fix3_avg`) | n/a | 0.232 |
+| 3 fixed-id runs, scores averaged (`fix3_avg`) | n/a | 0.231 |
 | 2 poor fixed-id runs, joined (`fixpoor_cat`) | 0.153 | 0.176 |
 | 2 poor fixed-id runs, scores averaged (`fixpoor_avg`) | n/a | 0.198 |
 | All 6 runs, joined (`all6_cat`) | 0.234 | 0.273 |
