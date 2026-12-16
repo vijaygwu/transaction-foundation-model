@@ -1,7 +1,10 @@
 # Training metrics for the six Mac runs
 
 All runs: `configs/pretrain_financial_decoder.yaml`, 3,000 steps × 16 sequences ×
-4,096 tokens, on an M5 Pro (48 GB), about 6 h 50 m each. Numbers are the last lines
+4,096 tokens (197M tokens), on an M5 Pro (48 GB), about 6 h 50 m each. The
+training corpus, `data/decoder_corpus/train_corpus.txt` from notebook 02, holds
+about 254M tokens (counted as whitespace-separated tokens), so a run covers
+about 0.78 of it. Numbers are the last lines
 of each run's training log (`logs/train_mac_3k*.log`, not tracked).
 
 - **Validation loss:** mean next-token cross-entropy on the validation corpus at

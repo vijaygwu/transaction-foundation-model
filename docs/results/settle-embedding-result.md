@@ -86,6 +86,9 @@ The two old-id seed columns were added with the
   are in two groups: run 1 and old-id seed 2 (0.21 to 0.22), and run 2 and
   old-id seed 1 (0.11 to 0.16). Neither group changes after that. Old-id seed
   1 is never good; it is the weakest run at every step.
+  *Later: this did not hold on more seeds.* Fixed-id seed 2 ends good but
+  scored below run 2 at step 1,000, so step 1,000 does not reliably predict the
+  final result ([`early-check.md`](early-check.md)).
 - **At step 500 every run is at or below the untrained decoder** (0.085 to
   0.162, against 0.171). Early pretraining first loses the untrained decoder's
   fraud signal; only some seeds then build more.
