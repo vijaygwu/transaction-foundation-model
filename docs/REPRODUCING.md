@@ -180,19 +180,22 @@ checkpoints, which aren't published (about 650 MB per run). The training
 commands above save one every 500 steps: the README's
 [training command](../README.md#train-a-full-model) for fixed-id runs, and
 [`old-vocab-arm.md`](plans/old-vocab-arm.md) at commit `148aa2d` for run 1 and
-old-id seeds 1 and 2. Then, with
-5 head seeds per checkpoint (about 10 minutes each):
+old-id seeds 1 and 2. Run 1, run 2 and fixed seeds 1 and 2 are in the repo
+without their checkpoints: retrain them into new folders, as below, so the
+shipped models aren't overwritten (run 1 with seed 42 at `148aa2d`, the others
+from the current code with seeds 42, 1 and 2). Then, with 5 head seeds per
+checkpoint (about 10 minutes each):
 
 ```bash
 C=$R/settle-checkpoints.json
 ck() { $PY $S embed --name $1 --model $2 $3; $PY $S heads --names $1 --seeds 5 --no-preds --out $C; }
 for st in 500 1000 1500 2000 2500; do
-  ck r1_$st models/decoder-mac-3k/checkpoints/epoch_0_step_$st --old-vocab
-  ck r2_$st models/decoder-mac-3k-fixed/checkpoints/epoch_0_step_$st
+  ck r1_$st models/retrain-run1/checkpoints/epoch_0_step_$st --old-vocab
+  ck r2_$st models/retrain-run2/checkpoints/epoch_0_step_$st
 done
 for s in 1 2; do for st in 500 1000 1500 2000 2500 3000; do
   ck o${s}_$st models/decoder-mac-3k-seed$s/checkpoints/epoch_0_step_$st --old-vocab
-done; ck f${s}_1000 models/decoder-mac-3k-fixed-seed$s/checkpoints/epoch_0_step_1000; done
+done; ck f${s}_1000 models/retrain-fixed-seed$s/checkpoints/epoch_0_step_1000; done
 $PY $S heads --names run1 run2 --seeds 5 --no-preds --out $C   # step 3,000 of runs 1 and 2
 ```
 
