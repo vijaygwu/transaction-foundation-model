@@ -14,30 +14,22 @@ study or extend NVIDIA's example without a data-center GPU.
 This repo is based on NVIDIA's code (Apache 2.0). It is not maintained by or
 affiliated with NVIDIA.
 
-**Key findings.** In short: pretraining runs fine on a Mac, and its embeddings
-help a small neural network catch fraud, but how much depends on luck of the
-random seed, and an untrained decoder gets much of the way there.
-
-On the main fraud test (Test B: a small neural network scoring every test
-fraud), fraud-catching is measured as average precision (AP, 0 to 1, higher is
-better), averaged over 10 network seeds. The three Mac runs in this repo,
-trained after a token-id fix and averaged, score 0.231, against 0.190 for an
-untrained decoder (same architecture, random weights) and 0.086 for XGBoost on
-the raw features. Across all nine Mac runs, single runs range from 0.164 to
-0.326 depending on the random seed. Terms are defined in full at the start of
-[Results](#results). Notebook 05's own XGBoost
-test (Test A) shows no gain.
+**Key findings.** Fraud is scored as average precision (AP, 0 to 1, higher is
+better) on the main test, a small neural network scoring every test fraud
+(Test B). Terms are defined in full at the start of [Results](#results).
 
 - **Pretraining works on a Mac:** about 7 hours per run on an M5 Pro, and the
   model predicts the next token instead of copying the current one.
-- **The embeddings help a small neural network catch fraud** (Test B), but not
-  XGBoost (Test A). An untrained decoder gets much of the gain, and only 4 of 9
-  Mac runs beat it.
-- **Which run comes out good is down to the seed.** Averaging three seeds is
-  the insurance, though not a guarantee: 2 of 20 sets of three still don't beat
-  the untrained decoder ([details](#dealing-with-seed-luck)).
-
-The [Results](#results) table gives the numbers.
+- **The embeddings help a small neural network catch fraud.** The three Mac
+  runs in this repo, averaged, score 0.231, against 0.086 for XGBoost on the raw
+  features. Read by XGBoost instead, as in notebook 05 (Test A), they show no
+  gain.
+- **But an untrained decoder gets much of the way:** the same architecture with
+  random weights scores 0.190, and only 4 of 9 Mac runs beat it.
+- **Which run comes out good is down to the seed.** Single runs range from
+  0.164 to 0.326. Averaging three seeds is the insurance, though not a
+  guarantee: 2 of 20 sets of three still don't beat the untrained decoder
+  ([details](#dealing-with-seed-luck)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.svg">
@@ -274,7 +266,7 @@ numbers across the two tests.
   on Test B: 51 in [`settle-embedding-result.json`](docs/results/settle-embedding-result.json),
   14 in [`seed-ensemble.json`](docs/results/seed-ensemble.json), and 37 of the
   47 in [`more-seeds.json`](docs/results/more-seeds.json) (the other 10 repeat
-  ones in the first two files). Treat ones that only just exclude zero with
+  7 in the first two files and 3 within `more-seeds.json`). Treat ones that only just exclude zero with
   care.
 
 ### Do the embeddings help with fraud?
@@ -303,7 +295,7 @@ later ([`more-seeds.md`](docs/results/more-seeds.md)).
 | Run 2 | Current | 42 | Yes | 0.157 | 0.172 | −0.020 [−0.043, +0.004] | Can't tell |
 | Fixed seed 5 | Current | 5 | No | 0.154 | 0.172 | −0.020 [−0.042, +0.003] | Can't tell |
 | Old-id seed 1 | Old | 1 | No | 0.148 | 0.164 | −0.028 [−0.051, −0.005] | Worse, narrowly¹ |
-| *Untrained decoder* | — | 0 | Made by `random-init` | 0.171 | 0.190 | — | Baseline |
+| *Untrained decoder* | — | 0 | No (`random-init` makes it) | 0.171 | 0.190 | — | Baseline |
 | *Tokens, no decoder* | — | — | — | 0.116 | 0.136 | Not computed | Baseline |
 | *Shipped (NVIDIA)* | Old | — | Yes | 0.105 | 0.118 | −0.073 [−0.097, −0.048] | Worse |
 | *Raw features, XGBoost* | — | — | — | — | 0.086 (5-seed ensemble) | Not computed | Baseline |

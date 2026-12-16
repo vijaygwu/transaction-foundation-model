@@ -130,7 +130,10 @@ The other five Test B rows, and the seed-averaging numbers (4 of 9 good, 18 of
   [Train a full model](../README.md#train-a-full-model), `--rng.seed 3` (4, 5) and
   `--output_dir models/decoder-mac-3k-fixed-seed3` and
   `--checkpoint.checkpoint_dir models/decoder-mac-3k-fixed-seed3/checkpoints`
-  (and so on), so each run keeps its own checkpoints.
+  (and so on), so each run keeps its own checkpoints. To check the setup, the
+  training loss at steps 1, 10 and 20 was 8.8590, 7.3017 and 6.2690 for seed
+  3, 8.8611, 7.3887 and 6.4994 for seed 4, and 8.8351, 7.3295 and 6.3842 for
+  seed 5; final metrics are in [`training.md`](results/training.md).
 
 Then, after the block above (which leaves the untrained decoder's predictions
 in place):
@@ -173,9 +176,11 @@ The geometry and probe studies reuse Test B's embeddings; their commands are in
 each write-up and plan.
 
 The per-checkpoint curve and the early check need each run's intermediate
-checkpoints, which aren't published (about 650 MB per run): retrain with
-`--step_scheduler.ckpt_every_steps 500`, as in the README's
-[training command](../README.md#train-a-full-model), to get them. Then, with
+checkpoints, which aren't published (about 650 MB per run). The training
+commands above save one every 500 steps: the README's
+[training command](../README.md#train-a-full-model) for fixed-id runs, and
+[`old-vocab-arm.md`](plans/old-vocab-arm.md) at commit `148aa2d` for run 1 and
+old-id seeds 1 and 2. Then, with
 5 head seeds per checkpoint (about 10 minutes each):
 
 ```bash
