@@ -92,6 +92,15 @@ decoder are on the same test rows.
 decoders, and the untrained decoder's score combines 10 heads from one. Part of
 the averaging gain may come from averaging more heads, not from pretraining.
 
+## Comparison count
+
+No multiple-comparison correction is made anywhere on Test B. There are 102
+distinct comparisons: 51 in
+[`settle-embedding-result.json`](settle-embedding-result.json), 14 in
+[`seed-ensemble.json`](seed-ensemble.json), and 37 of the 47 in
+[`more-seeds.json`](more-seeds.json). The other 10 in `more-seeds.json` repeat
+7 from the first two files and 3 within itself.
+
 ## Limits
 
 - Nine runs. The rate's interval covers everything from "mostly poor" to "mostly

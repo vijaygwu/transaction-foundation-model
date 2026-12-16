@@ -16,9 +16,10 @@ affiliated with NVIDIA.
 
 **Key findings.** Pretrained embeddings help a small neural network catch
 fraud, but an untrained decoder gets much of the way there, and which training
-run comes out good is luck of the seed. Numbers are seed-averaged average
-precision (AP, 0 to 1, higher is better) on the main test (Test B); terms are
-defined at the start of [Results](#results), and caveats are there too.
+run comes out good is luck of the seed. Scores are average precision (AP, 0 to
+1, higher is better); unless a bullet names Test A, they are seed-averaged AP on
+the main test (Test B). Terms are defined at the start of [Results](#results),
+and caveats are there too.
 
 - **Pretraining works on a Mac:** about 7 hours per run on an M5 Pro.
 - **A small network on the embeddings beats the same network on raw tokens:**
@@ -26,9 +27,9 @@ defined at the start of [Results](#results), and caveats are there too.
 - **XGBoost doesn't gain from them:** adding them to raw features lowers AP on
   Test A.
 - **An untrained decoder scores 0.190:** only 4 of 9 Mac runs clearly beat it.
-- **The seed decides:** single runs score 0.164 to 0.326; averaging three seeds
-  beat the untrained decoder in 18 of 20 sets
-  ([details](#dealing-with-seed-luck)).
+- **The seed decides:** single runs score 0.164 to 0.326. Averaging three
+  seeds beat the untrained decoder in 18 of 20 sets, though partly because it
+  averages three times as many heads ([details](#dealing-with-seed-luck)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.svg">
@@ -222,7 +223,7 @@ Terms used below ([details](#how-fraud-is-measured)):
 | Test B | A small neural network scoring every test fraud |
 | AP | Average precision, 0 to 1, higher is better |
 | Seed-averaged AP | Each transaction's score averaged over 10 seeds (network heads in Test B, XGBoost models in Test A), then AP |
-| Untrained decoder | The same architecture with random weights |
+| Untrained decoder | The same architecture with random weights: one initialisation (seed 0), so its own seed-to-seed variation is not measured |
 | Good run | Beats the untrained decoder on Test B with a 95% interval above zero (intervals cover which transactions are in the test set, not training randomness) |
 | Fixed-id, old-id | Trained after or before the token id fix ([Known issues](#known-issues)) |
 
@@ -264,11 +265,11 @@ numbers across the two tests.
 - **Intervals** are 95% paired bootstrap intervals over test transactions (1,000
   resamples). They cover which transactions are in the test set, not the
   randomness of training. No correction is made for the 102 distinct comparisons
-  on Test B: 51 in [`settle-embedding-result.json`](docs/results/settle-embedding-result.json),
-  14 in [`seed-ensemble.json`](docs/results/seed-ensemble.json), and 37 of the
-  47 in [`more-seeds.json`](docs/results/more-seeds.json) (the other 10 repeat
-  7 in the first two files and 3 within `more-seeds.json`). Treat ones that only just exclude zero with
-  care.
+  on Test B ([count](docs/results/more-seeds.md#comparison-count)), so treat ones
+  that only just exclude zero with care.
+- **The untrained decoder** is a single random initialisation (seed 0). Every
+  "good run" verdict compares against that one draw; a different draw could
+  score somewhat higher or lower.
 
 ### Do the embeddings help with fraud?
 
@@ -286,23 +287,24 @@ the table and comparisons use (the untrained decoder: 0.171 against 0.190).
 **Minus untrained** is the paired difference in seed-averaged AP from the
 untrained decoder, with its interval. **Verdict** is "Better" or "Worse" when the
 interval excludes zero, "Can't tell" otherwise. Fixed seeds 3 to 5 were added
-later ([`more-seeds.md`](docs/results/more-seeds.md)).
+later ([`more-seeds.md`](docs/results/more-seeds.md)). The names each row
+goes by in commands and JSON are in [`REPRODUCING.md`](docs/REPRODUCING.md).
 
-| Run | Name in commands and JSON | Token ids | Seed | In this repo | Per-seed mean AP | Seed-averaged AP | Minus untrained | Verdict |
-|---|---|---|---|---|---|---|---|---|
-| Run 1 | `run1` | Old | 42 | Yes | 0.287 | 0.326 | +0.136 [+0.108, +0.165] | Better |
-| Old-id seed 2 | `run1_seed2` | Old | 2 | No | 0.262 | 0.294 | +0.102 [+0.077, +0.131] | Better |
-| Fixed seed 3 | `run2_seed3` | Current | 3 | No | 0.250 | 0.281 | +0.089 [+0.061, +0.118] | Better |
-| Fixed seed 2 | `run2_seed2` | Current | 2 | Yes | 0.219 | 0.244 | +0.053 [+0.029, +0.078] | Better |
-| Fixed seed 4 | `run2_seed4` | Current | 4 | No | 0.186 | 0.211 | +0.021 [−0.004, +0.047] | Can't tell |
-| Fixed seed 1 | `run2_seed1` | Current | 1 | Yes | 0.180 | 0.200 | +0.010 [−0.015, +0.034] | Can't tell |
-| Run 2 | `run2` | Current | 42 | Yes | 0.157 | 0.172 | −0.020 [−0.043, +0.004] | Can't tell |
-| Fixed seed 5 | `run2_seed5` | Current | 5 | No | 0.154 | 0.172 | −0.020 [−0.042, +0.003] | Can't tell |
-| Old-id seed 1 | `run1_seed1` | Old | 1 | No | 0.148 | 0.164 | −0.028 [−0.051, −0.005] | Worse, narrowly¹ |
-| *Untrained decoder* | `random` | — | 0 | No (`random-init` makes it) | 0.171 | 0.190 | — | Baseline |
-| *Tokens, no decoder* | `tokens_scratch` | — | — | — | 0.116 | 0.136 | Not computed | Baseline |
-| *Shipped (NVIDIA)* | `shipped` | Old | — | Yes | 0.105 | 0.118 | −0.073 [−0.097, −0.048] | Worse |
-| *Raw features, XGBoost* | `raw` | — | — | — | — | 0.086 (5-seed ensemble) | Not computed | Baseline |
+| Run | Token ids | Seed | In this repo | Per-seed mean AP | Seed-averaged AP | Minus untrained | Verdict |
+|---|---|---|---|---|---|---|---|
+| Run 1 | Old | 42 | Yes | 0.287 | 0.326 | +0.136 [+0.108, +0.165] | Better |
+| Old-id seed 2 | Old | 2 | No | 0.262 | 0.294 | +0.102 [+0.077, +0.131] | Better |
+| Fixed seed 3 | Current | 3 | No | 0.250 | 0.281 | +0.089 [+0.061, +0.118] | Better |
+| Fixed seed 2 | Current | 2 | Yes | 0.219 | 0.244 | +0.053 [+0.029, +0.078] | Better |
+| Fixed seed 4 | Current | 4 | No | 0.186 | 0.211 | +0.021 [−0.004, +0.047] | Can't tell |
+| Fixed seed 1 | Current | 1 | Yes | 0.180 | 0.200 | +0.010 [−0.015, +0.034] | Can't tell |
+| Run 2 | Current | 42 | Yes | 0.157 | 0.172 | −0.020 [−0.043, +0.004] | Can't tell |
+| Fixed seed 5 | Current | 5 | No | 0.154 | 0.172 | −0.020 [−0.042, +0.003] | Can't tell |
+| Old-id seed 1 | Old | 1 | No | 0.148 | 0.164 | −0.028 [−0.051, −0.005] | Worse, narrowly¹ |
+| *Untrained decoder* | — | 0 | No (`random-init` makes it) | 0.171 | 0.190 | — | Baseline |
+| *Tokens, no decoder* | — | — | — | 0.116 | 0.136 | Not computed | Baseline |
+| *Shipped (NVIDIA)* | Old | — | Yes | 0.105 | 0.118 | −0.073 [−0.097, −0.048] | Worse |
+| *Raw features, XGBoost* | — | — | — | — | 0.086 (5-seed ensemble) | Not computed | Baseline |
 
 ¹ 98.9% of bootstrap resamples fall below zero (`p_le_0` in the JSON), a
 one-sided p of about 0.011. With the 51 comparisons in

@@ -9,6 +9,14 @@ commands run from the repo root.
 | Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | About 1.75 hours, with its prerequisites and the combining block | `results-mine/settle-embedding-result.json`, `results-mine/seed-ensemble.json` |
 | The other five runs and seed averaging | [The five runs not in the repo](#the-five-runs-not-in-the-repo-and-seed-averaging) | About 35 hours of training, then 1 hour | `results-mine/more-seeds.json` |
 
+Runs go by these names in commands and JSON files:
+
+| README row | Name |
+|---|---|
+| Run 1, old-id seeds 1 and 2 | `run1`, `run1_seed1`, `run1_seed2` |
+| Run 2, fixed seeds 1 to 5 | `run2`, `run2_seed1` to `run2_seed5` |
+| Untrained decoder, tokens with no decoder, shipped model, raw features | `random`, `tokens_scratch`, `shipped`, `raw` |
+
 Before you start:
 
 - Run notebooks 01 and 02, for the data splits and the tokenizer. Notebook 04
@@ -27,9 +35,11 @@ compare its JSON files with the committed ones in `docs/results/`. Don't point
 `--out` at the committed files: `eval_full.py evaluate` and `settle_embeddings.py
 heads` skip every entry already in their output file, so they would reproduce
 nothing (and the later steps would fail on missing prediction files).
-Only the JSON files go to `results-mine/`: embeddings and predictions are
-always written to `data/embeddings_full/` and `data/full_eval/`, so a rerun
-replaces the ones from an earlier run.
+Only the JSON files go to `results-mine/`. Embeddings, caches and predictions
+go under `data/`: `data/embeddings_*` and `data/history_cache/` (steps 1 to 3),
+and `data/embeddings_full/` and `data/full_eval/` (Test B). A rerun replaces
+what an earlier run wrote there; rerunning step 1 also replaces
+`data/embeddings_run1`, which Test B reuses.
 
 **What a matching rerun looks like.** Reruns are not guaranteed bit-identical:
 the heads train on the Mac GPU, and XGBoost depends on its seed and draws
