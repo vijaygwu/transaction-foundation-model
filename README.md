@@ -16,14 +16,18 @@ affiliated with NVIDIA.
 
 **Key findings.** In short: pretraining runs fine on a Mac, and its embeddings
 help a small neural network catch fraud, but how much depends on luck of the
-random seed, and an untrained decoder gets much of the way there.
+random seed, and an untrained decoder gets much of the way there. On the main
+fraud test (Test B, below), the best Mac run scores an AP of 0.33, an untrained
+decoder 0.19 and XGBoost on the raw features 0.09.
 
 Terms used throughout ([details](#how-fraud-is-measured)):
 **Test A** is XGBoost on notebook 05's 100k sample, with the notebook's
 settings and tuned ones; **Test B** is a small neural network scoring every
 test fraud. Both report average precision (AP).
 The **untrained decoder** has the same architecture with random weights. A
-**good run** beats it with a 95% interval above zero. **Seed-averaged AP**
+**good run** beats it on Test B, with the 95% interval of the difference above
+zero (intervals cover which transactions are in the test set, not training
+randomness). **Seed-averaged AP**
 averages each transaction's score over the 10 seeds (network heads in Test B,
 XGBoost models in Test A) before computing AP.
 
@@ -186,10 +190,10 @@ re-run notebook 04 with `TFM_MODEL_DIR=models/my-decoder` set in the
 environment, and notebook 05 after it; notebook 04 re-extracts embeddings
 whenever the model differs from the one that made the cached ones. Seed 42 is
 the config's default; since the seed decides a lot (see [Results](#results)),
-consider averaging the three fixed-id models in this repo (safer, though it
-scores 0.231 against seed 2's 0.244), or training new runs with seeds 3 and up
-(seeds 1 and 2 are already here). Fewer than half of
-the Mac runs so far came out good.
+train new runs with seeds 3 and up (seeds 1 and 2 are already here), since fewer
+than half of the Mac runs so far came out good. Averaging runs, as in
+[Dealing with seed luck](#dealing-with-seed-luck), is a Test B scoring option
+(`settle_embeddings.py combine`); notebooks 04 and 05 embed with one model.
 
 ### Trained models in this repo
 
@@ -204,20 +208,13 @@ trained on a Mac:
 | `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (58 MB) | Old |
 
 Seed 2 was picked on test AP, so expect it to do a little worse on new data.
-Averaging the three fixed-id runs here is the safer choice, at some cost: it
-scores 0.231 against seed 2's 0.244 (−0.013 [−0.029, +0.003]). See [Dealing with
-seed luck](#dealing-with-seed-luck).
+In Test B, averaging the three fixed-id runs' scores is the safer choice, at
+some cost: 0.231 against seed 2's 0.244 (−0.013 [−0.029, +0.003]).
 
 Five runs in the results are not included, to keep the download small:
-
-- **Fixed-id seeds 3, 4 and 5.** Seed 3 scores higher than seed 2 (seed-averaged
-  AP 0.281 against 0.244; +0.036 [+0.008, +0.062]). Train them from the
-  current code as in [Train a full model](#train-a-full-model), with
-  `--rng.seed 3` (or 4, 5) and `--output_dir models/decoder-mac-3k-fixed-seed3`
-  (and so on): the scoring commands expect that folder.
-- **Old-id seeds 1 and 2** (run 1's ids). Train them with `--rng.seed 1` or `2`
-  from a worktree at commit `148aa2d` into `models/decoder-mac-3k-seed1` (or
-  `-seed2`), as in [`docs/plans/old-vocab-arm.md`](docs/plans/old-vocab-arm.md).
+fixed-id seeds 3, 4 and 5, and old-id seeds 1 and 2. Seed 3 scores higher than
+seed 2 (seed-averaged AP 0.281 against 0.244; +0.036 [+0.008, +0.062]). How to
+train them is in [The five runs not in the repo](#the-five-runs-not-in-the-repo-and-seed-averaging).
 
 All Mac models were trained only on IBM's synthetic TabFormer transactions.
 They are for learning and experiments, not for scoring real transactions.
@@ -339,7 +336,7 @@ tested how often averaging works
 | Question | Answer |
 |---|---|
 | How many runs are good? | 4 of 9 (Wilson 95% interval 0.19 to 0.73); fixed ids alone, 2 of 6 (0.10 to 0.70) |
-| How often do three seeds hold no good run? | Estimated 1 in 6 from all runs, 1 in 3 from fixed-id runs; 4 of the 20 actual sets of three fixed-id runs |
+| How often do three seeds hold no good run? | Estimated 1 in 6 from all runs, 3 in 10 from fixed-id runs; 4 of the 20 actual sets of three fixed-id runs |
 | Does a 3-run average beat the untrained decoder? | In 18 of 20 sets; the two that don't hold only poor runs |
 | Does it match the best run? | Usually not: the sets average 0.244 (0.202 to 0.290) against seed 3's 0.281, and all six averaged score −0.028 [−0.048, −0.009] below it |
 
@@ -438,7 +435,7 @@ neural network instead.
 | Goal | Steps | Time | Output |
 |---|---|---|---|
 | Test A and its follow-ups | Steps 1 to 3 below | About 4 hours | `results-mine/embedding-robustness.json`, `results-mine/history-embeddings.json`, `results-mine/full-split-evaluation.json` |
-| Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | 1.25 to 1.5 hours, with its prerequisites | `results-mine/settle-embedding-result.json` |
+| Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | About 1.5 hours, with its prerequisites and the combining block | `results-mine/settle-embedding-result.json` |
 | The other five runs and seed averaging | [The five runs not in the repo](#the-five-runs-not-in-the-repo-and-seed-averaging) | About 35 hours of training, then 1 hour | `results-mine/more-seeds.json` |
 
 Before you start:
@@ -457,6 +454,7 @@ heads` skip every entry already in their output file, so they would reproduce
 nothing (and the later steps would fail on missing prediction files).
 
 ```bash
+# Run all the blocks in this section in one shell: later blocks reuse $PY, $R, $S and $J.
 PY=.venv/bin/python; R=results-mine; mkdir -p $R
 
 # 1. Ten-seed evaluation of single-transaction embeddings
