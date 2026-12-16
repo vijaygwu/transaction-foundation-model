@@ -19,7 +19,7 @@ Before you start:
 - Free disk space, on top of the quickstart's 15 GB: about 15 GB for steps 1
   to 3, about 1.5 GB per model embedded for Test B (about 30 GB for every run
   and combination), and about 1.5 GB per checkpoint for the checkpoint curve
-  (about 45 GB for all 29).
+  (about 36 GB for all 24).
 
 The steps below take about 4 hours on an M5 Pro, most of it the two
 history-embedding extractions. They write to a new folder, `results-mine/`;
@@ -218,6 +218,9 @@ for s in 1 2; do for st in 500 1000 1500 2000 2500 3000; do
 done; ck f${s}_1000 models/retrain-fixed-seed$s/checkpoints/epoch_0_step_1000; done
 $PY $S heads --names run1 run2 --seeds 5 --no-preds --out $C   # step 3,000 of runs 1 and 2
 ```
+
+The step-3,000 points for runs 1 and 2 are the shipped models, not the
+retrains, so those two curves join two trainings with the same settings.
 
 `scripts/plot_settle.py` draws the curve and the README's fraud chart from the
 committed JSON files in `docs/results/`, not from `results-mine/`.
