@@ -28,7 +28,7 @@ and caveats are there too.
   Test A.
 - **An untrained decoder scores 0.190:** only 4 of 9 Mac runs clearly beat it.
 - **The seed decides:** single runs score 0.164 to 0.326. Averaging three
-  seeds beat the untrained decoder in 18 of 20 sets, though partly because it
+  fixed-id seeds beat the untrained decoder in 18 of 20 sets, though partly because it
   averages three times as many heads ([details](#dealing-with-seed-luck)).
 
 <picture>
@@ -135,12 +135,14 @@ run in this repo at fraud, unless `TFM_MODEL_DIR` names another model folder
   current one`.
 - Notebook 05, with the default seed-2 embeddings, finishes with a results
   summary of test AP for raw features, embeddings alone and the two combined.
-  Embeddings alone score far below raw features (about 0.01 against 0.06 on
-  an M5 Pro).
+  Embeddings alone score far below raw features. One run on an M5 Pro gave
+  test AP 0.014 for embeddings alone, 0.059 for raw features and 0.157
+  combined; the committed notebook has its outputs stripped, so these come from
+  that local run.
 
 The combined score is one XGBoost seed on a small test set (Test A) and jumps
-around between runs (0.16 on an M5 Pro); over ten seeds, adding embeddings
-lowers the score. See
+around between runs. Over ten seeds, adding run 1's, run 2's or NVIDIA's
+embeddings lowers the score; the seed-2 model wasn't tested this way. See
 [What notebook 05's benchmark can't show](#what-notebook-05s-benchmark-cant-show).
 
 | # | Notebook | What it does | Time | Peak memory |
@@ -233,8 +235,11 @@ Terms used below ([details](#how-fraud-is-measured)):
 | Embeddings + a network beat raw features + XGBoost | B | All nine runs: +0.078 to +0.241 (changes the classifier too) | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 4 of 9 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
 | A good seed can be spotted early or without labels | B | On the first six runs, no early score, geometry measure or probe separates good runs from poor | Not shown | [Seed luck](#dealing-with-seed-luck) |
-| Averaging three seeds is a safe bet | B | 18 of 20 sets of three beat an untrained decoder; 19 of 20 score below the best fixed-id run | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
+| Averaging three seeds is a safe bet | B | 18 of 20 sets of three fixed-id runs beat an untrained decoder; 19 of 20 score below the best fixed-id run | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
 | Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw, notebook 05's settings: −0.034 and −0.046 for Mac runs 1 and 2 (the only ones on Test A), −0.020 for NVIDIA's | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
+
+**Bottom line:** pretrained embeddings help a neural-network head, but only
+some seeds beat an untrained decoder, and the embeddings don't help XGBoost.
 
 ### How fraud is measured
 
@@ -302,7 +307,7 @@ goes by in commands and JSON are in [`REPRODUCING.md`](docs/REPRODUCING.md).
 | Fixed seed 5 | Current | 5 | No | 0.154 | 0.172 | −0.020 [−0.042, +0.003] | Can't tell |
 | Old-id seed 1 | Old | 1 | No | 0.148 | 0.164 | −0.028 [−0.051, −0.005] | Worse, narrowly¹ |
 | *Untrained decoder* | — | 0 | No (`random-init` makes it) | 0.171 | 0.190 | — | Baseline |
-| *Tokens, no decoder* | — | — | — | 0.116 | 0.136 | Not computed | Baseline |
+| *Tokens, no decoder* | — | — | — | 0.116 | 0.136 | −0.055 [−0.076, −0.035] | Baseline |
 | *Shipped (NVIDIA)* | Old | — | Yes | 0.105 | 0.118 | −0.073 [−0.097, −0.048] | Worse |
 | *Raw features, XGBoost* | — | — | — | — | 0.086 (5-seed ensemble) | Not computed | Baseline |
 
@@ -318,7 +323,8 @@ not count as worse.
   raw columns). NVIDIA's shipped model beats raw XGBoost (+0.033) but loses to
   the tokens baseline (−0.018 [−0.031, −0.004]).
 - **But the decoder's structure does much of the work.** The untrained decoder
-  alone scores 0.190, and only four runs beat it.
+  alone scores 0.190, +0.055 [+0.035, +0.076] above the tokens baseline, and
+  only four runs beat it.
 - **The seed matters more than the token-id fix.** Old-id and fixed-id runs
   overlap (per-seed means 0.148 to 0.287 and 0.154 to 0.250), so the fix's effect
   on fraud is not shown.
