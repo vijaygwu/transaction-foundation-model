@@ -17,19 +17,10 @@ affiliated with NVIDIA.
 **Key findings.** In short: pretraining runs fine on a Mac, and its embeddings
 help a small neural network catch fraud, but how much depends on luck of the
 random seed, and an untrained decoder gets much of the way there. On the main
-fraud test (Test B, below), the best Mac run scores an AP of 0.33, an untrained
-decoder 0.19 and XGBoost on the raw features 0.09.
-
-Terms used throughout ([details](#how-fraud-is-measured)):
-**Test A** is XGBoost on notebook 05's 100k sample, with the notebook's
-settings and tuned ones; **Test B** is a small neural network scoring every
-test fraud. Both report average precision (AP).
-The **untrained decoder** has the same architecture with random weights. A
-**good run** beats it on Test B, with the 95% interval of the difference above
-zero (intervals cover which transactions are in the test set, not training
-randomness). **Seed-averaged AP**
-averages each transaction's score over the 10 seeds (network heads in Test B,
-XGBoost models in Test A) before computing AP.
+fraud test, a small neural network scoring every test fraud (Test B), the best
+Mac run scores an average precision (AP) of 0.33, an untrained decoder (same
+architecture, random weights) 0.19 and XGBoost on the raw features 0.09.
+Notebook 05's own XGBoost test (Test A) shows no gain.
 
 - **Pretraining works on a Mac:** about 7 hours per run on an M5 Pro, and the
   model predicts the next token instead of copying the current one.
@@ -189,9 +180,9 @@ It also saves a checkpoint every 500 steps under
 re-run notebook 04 with `TFM_MODEL_DIR=models/my-decoder` set in the
 environment, and notebook 05 after it; notebook 04 re-extracts embeddings
 whenever the model differs from the one that made the cached ones. Seed 42 is
-the config's default; since the seed decides a lot (see [Results](#results)),
-train new runs with seeds 3 and up (seeds 1 and 2 are already here), since fewer
-than half of the Mac runs so far came out good. Averaging runs, as in
+the config's default. The seed decides a lot, and fewer than half of the Mac
+runs so far came out good (see [Results](#results)), so train a few: use seeds 6
+and up for new runs, since seeds 1 to 5 are already in the results. Averaging runs, as in
 [Dealing with seed luck](#dealing-with-seed-luck), is a Test B scoring option
 (`settle_embeddings.py combine`); notebooks 04 and 05 embed with one model.
 
@@ -221,9 +212,19 @@ They are for learning and experiments, not for scoring real transactions.
 
 ## Results
 
+Terms used below ([details](#how-fraud-is-measured)):
+**Test A** is XGBoost on notebook 05's 100k sample, with the notebook's
+settings and tuned ones; **Test B** is a small neural network scoring every
+test fraud. Both report average precision (AP).
+The **untrained decoder** has the same architecture with random weights. A
+**good run** beats it on Test B, with the 95% interval of the difference above
+zero (intervals cover which transactions are in the test set, not training
+randomness). **Seed-averaged AP** averages each transaction's score over the 10
+seeds (network heads in Test B, XGBoost models in Test A) before computing AP.
+
 | Claim | Test | Key number | Verdict | Details |
 |---|---|---|---|---|
-| Embeddings + a neural network beat raw features + XGBoost | B | All nine Mac runs +0.078 to +0.241 seed-averaged AP; against the same network on tokens with no decoder, +0.028 to +0.191 | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
+| Embeddings + a neural network beat raw features + XGBoost | B | All nine runs: +0.078 to +0.241 seed-averaged AP over raw XGBoost, +0.028 to +0.191 over the same network on tokens | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 4 of 9 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
 | A good seed can be spotted early or without labels | B | On the first six runs, step-1,000 score: Spearman 0.83, but good and poor overlap; 6 geometry measures and 2 probes don't separate them | Not shown | [Seed luck](#dealing-with-seed-luck) |
 | Averaging three seeds is a safe bet | B | 18 of 20 sets of three beat an untrained decoder; 19 of 20 score below the best fixed-id run (mean of the sets 0.244, seed 3 0.281) | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
@@ -299,10 +300,11 @@ one-sided p of about 0.011. With the 51 comparisons in
 `settle-embedding-result.json` corrected for, let alone the later ones, it would
 not count as worse.
 
-- **Every run beats both baselines that have no decoder:** raw features with
-  XGBoost, by +0.078 to +0.241, and the same network on the
-  raw tokens, by +0.028 to +0.191. The first also changes the model; no network
-  was trained on the raw columns.
+- **Every run beats both baselines that have no decoder.** It beats the same
+  network on the raw tokens by +0.028 to +0.191: the fair test, since only the
+  input changes. It beats XGBoost on the raw features by +0.078 to +0.241, but
+  that comparison changes the classifier too (no network was trained on the
+  raw columns).
 - **But the decoder's structure does much of the work.** The untrained decoder
   alone scores 0.190, and only four runs beat it.
 - **The seed matters more than the token-id fix.** Old-id and fixed-id runs
@@ -525,7 +527,7 @@ $PY $S pairs --out $E fix3_cat-random fix3_cat-run2_seed2 fix3_avg-random fix3_a
 
 ### The five runs not in the repo, and seed averaging
 
-The other three Test B rows, and the seed-averaging numbers (4 of 9 good, 18 of
+The other five Test B rows, and the seed-averaging numbers (4 of 9 good, 18 of
 20 sets, 0.244), need five more models, about 35 hours of training:
 
 - **Old-id seeds 1 and 2:** train from a worktree at commit `148aa2d` (your
@@ -536,7 +538,9 @@ The other three Test B rows, and the seed-averaging numbers (4 of 9 good, 18 of
   8.9268 at step 1, 7.0970 at step 10 and 6.3679 at step 20.
 - **Fixed seeds 3, 4 and 5:** train from the current code with the command in
   [Train a full model](#train-a-full-model), `--rng.seed 3` (4, 5) and
-  `--output_dir models/decoder-mac-3k-fixed-seed3` (and so on).
+  `--output_dir models/decoder-mac-3k-fixed-seed3` and
+  `--checkpoint.checkpoint_dir models/decoder-mac-3k-fixed-seed3/checkpoints`
+  (and so on), so each run keeps its own checkpoints.
 
 Then, after the block above (which leaves the untrained decoder's predictions
 in place):
