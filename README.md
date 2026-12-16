@@ -18,12 +18,12 @@ affiliated with NVIDIA.
 help a small neural network catch fraud, but how much depends on luck of the
 random seed, and an untrained decoder gets much of the way there.
 
-On the main fraud test, a small neural network scoring every test fraud (Test
-B), the best Mac run scores a seed-averaged average precision (AP) of 0.33. That
-is run 1, with the old token ids, picked on the test set from nine runs.
-Notebook 04's default model scores 0.24, an untrained decoder (same
-architecture, random weights) 0.19, and XGBoost on the raw features 0.09 (a
-5-seed ensemble). Notebook 05's own XGBoost test (Test A) shows no gain.
+On the main fraud test (Test B: a small neural network scoring every test
+fraud), fraud-catching is measured as average precision (AP, 0 to 1, higher is
+better). Averaging three fixed-id Mac runs scores 0.244 on average, against 0.190 for a
+decoder with the same architecture but random weights, and 0.086 for XGBoost on
+the raw features. The best single run scores 0.326, but it was picked from nine
+on the test set. Notebook 05's own XGBoost test (Test A) shows no gain.
 
 - **Pretraining works on a Mac:** about 7 hours per run on an M5 Pro, and the
   model predicts the next token instead of copying the current one.
@@ -229,7 +229,7 @@ seeds (network heads in Test B, XGBoost models in Test A) before computing AP.
 
 | Claim | Test | Key number | Verdict | Details |
 |---|---|---|---|---|
-| Embeddings + a neural network beat raw features + XGBoost | B | All nine runs: +0.078 to +0.241 seed-averaged AP over raw XGBoost, +0.028 to +0.191 over the same network on tokens | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
+| Embeddings + a neural network beat raw features + XGBoost | B | All nine runs: +0.028 to +0.191 seed-averaged AP over the same network on tokens, +0.078 to +0.241 over raw XGBoost | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Pretraining is what helps | B | 4 of 9 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
 | A good seed can be spotted early or without labels | B | On the first six runs, step-1,000 score: Spearman 0.83, but good and poor overlap; 6 geometry measures and 2 probes don't separate them | Not shown | [Seed luck](#dealing-with-seed-luck) |
 | Averaging three seeds is a safe bet | B | 18 of 20 sets of three beat an untrained decoder; 19 of 20 score below the best fixed-id run (mean of the sets 0.244, seed 3 0.281) | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
@@ -265,8 +265,9 @@ numbers across the two tests.
   resamples). They cover which transactions are in the test set, not the
   randomness of training. No correction is made for the 102 comparisons on
   Test B (51 in [`settle-embedding-result.json`](docs/results/settle-embedding-result.json),
-  14 in [`seed-ensemble.json`](docs/results/seed-ensemble.json), 37 new ones in
-  [`more-seeds.json`](docs/results/more-seeds.json)), so treat ones that only
+  14 in [`seed-ensemble.json`](docs/results/seed-ensemble.json), and 38 in
+  [`more-seeds.json`](docs/results/more-seeds.json), one of which repeats a
+  `seed-ensemble.json` comparison), so treat ones that only
   just exclude zero with care.
 
 ### Do the embeddings help with fraud?

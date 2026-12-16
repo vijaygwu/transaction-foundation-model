@@ -27,8 +27,15 @@ Only the JSON files go to `results-mine/`: embeddings and predictions are
 always written to `data/embeddings_full/` and `data/full_eval/`, so a rerun
 replaces the ones from an earlier run.
 
+**What a matching rerun looks like.** Reruns are not guaranteed bit-identical:
+the heads train on the Mac GPU, and XGBoost's results vary on CPU (see the
+README's [Known issues](../README.md#known-issues)). How far a full rerun moves
+has not been measured. Check the verdicts first (which runs beat the untrained
+decoder, and the signs of the intervals), then the APs, which should agree to
+about the second decimal place.
+
 ```bash
-# Run all the blocks in this section in one shell: later blocks reuse $PY, $R, $S and $J.
+# Run every block in this file in one shell: later blocks reuse $PY, $R, $S, $J, $E and $M.
 PY=.venv/bin/python; R=results-mine; mkdir -p $R
 
 # 1. Ten-seed evaluation of single-transaction embeddings
@@ -85,16 +92,21 @@ $PY $S compare --out $J                        # against raw XGBoost and tokens,
 $PY $S pairs --out $J run2_seed2-random run2_seed1-random run2-random run1-random shipped-random
 ```
 
-Combining the three fixed-id runs in the repo (0.236 joined, 0.231 averaged;
-[`seed-ensemble.md`](results/seed-ensemble.md)) reuses those embeddings,
-in about 10 minutes:
+Combining the fixed-id runs in the repo (0.236 joined, 0.231 averaged;
+[`seed-ensemble.md`](results/seed-ensemble.md)) reuses those embeddings, in
+about 15 minutes. This gives 6 of `seed-ensemble.json`'s 9 heads and 10 of its
+14 comparisons; the rest need the old-id runs (next section).
 
 ```bash
 E=$R/seed-ensemble.json
 $PY $S combine --name fix3_cat --from run2 run2_seed1 run2_seed2 --how cat --out $E
-$PY $S heads --names fix3_cat --out $E
+$PY $S combine --name fixpoor_cat --from run2 run2_seed1 --how cat --out $E
+$PY $S heads --names fix3_cat fixpoor_cat --out $E
 $PY $S combine --name fix3_avg --from run2 run2_seed1 run2_seed2 --how avg --out $E
-$PY $S pairs --out $E fix3_cat-random fix3_cat-run2_seed2 fix3_avg-random fix3_avg-run2_seed2
+$PY $S combine --name fixpoor_avg --from run2 run2_seed1 --how avg --out $E
+$PY $S pairs --out $E fix3_cat-random fix3_cat-run2_seed2 fix3_cat-run2_seed1 fix3_cat-run2 \
+  fixpoor_cat-random fixpoor_cat-run2_seed1 fix3_avg-random fix3_avg-run2_seed2 \
+  fixpoor_avg-random fix3_cat-fix3_avg
 ```
 
 ## The five runs not in the repo, and seed averaging
@@ -134,6 +146,12 @@ $PY $S heads --names run2_seed3 run2_seed4 run2_seed5 --out $M
 $PY $S compare --out $M
 $PY $S pairs --out $M run2_seed3-random run2_seed4-random run2_seed5-random run2_seed3-run2_seed2
 $PY scripts/more_seeds_report.py --out $M     # needs all nine runs' predictions: rates, 20 sets, all six
+
+# the rest of seed-ensemble.json: all six original runs combined
+$PY $S combine --name all6_cat --from run1 run1_seed1 run1_seed2 run2 run2_seed1 run2_seed2 --how cat --out $E
+$PY $S heads --names all6_cat --out $E
+$PY $S combine --name all6_avg --from run1 run1_seed1 run1_seed2 run2 run2_seed1 run2_seed2 --how avg --out $E
+$PY $S pairs --out $E all6_cat-random all6_cat-run1 all6_avg-random all6_avg-run1
 ```
 
 That gives all 18 between-head comparisons in
