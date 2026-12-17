@@ -92,6 +92,13 @@ decoder are on the same test rows.
 decoders, and the untrained decoder's score combines 10 heads from one. Part of
 the averaging gain may come from averaging more heads, not from pretraining.
 
+## Update
+
+A later test ([`untrained-baseline.md`](untrained-baseline.md)) averaged three
+untrained decoders: 0.253. Against that like-for-like baseline only 2 of the 20
+three-run averages above are better, so most of the averaging gain here comes
+from combining decoders, not from pretraining.
+
 ## Comparison count
 
 No multiple-comparison correction is made anywhere on Test B. There are 102

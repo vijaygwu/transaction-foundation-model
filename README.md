@@ -26,10 +26,11 @@ and caveats are there too.
   all nine Mac runs, by +0.028 to +0.191.
 - **XGBoost doesn't gain from them:** for the three models tested (runs 1 and
   2 and NVIDIA's), adding them to raw features lowers AP on Test A.
-- **An untrained decoder scores 0.190:** only 4 of 9 Mac runs clearly beat it.
+- **Untrained decoders score 0.190 to 0.216:** only 3 of 9 Mac runs beat all
+  three random initialisations tried.
 - **The seed decides:** single runs score 0.164 to 0.326. Averaging three
-  fixed-id seeds beat the untrained decoder in 18 of 20 sets, though some of
-  that may come from averaging three times as many heads ([details](#dealing-with-seed-luck)).
+  untrained decoders scores 0.253, and only 2 of 20 three-run averages of
+  trained fixed-id seeds beat that ([details](#dealing-with-seed-luck)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.svg">
@@ -209,10 +210,10 @@ all nine Mac runs in the results, and NVIDIA's shipped one.
 
 Seed 3 was picked on test AP, so expect it to do a little worse on new data.
 It scores higher than seed 2 (seed-averaged AP 0.281 against 0.244; +0.036
-[+0.008, +0.062]). In Test B, averaging three fixed-id runs is the safer choice
-when you can't pick the best one, at some cost: 18 of 20 such averages beat the
-untrained decoder, but 19 of 20 score below seed 3
-([Dealing with seed luck](#dealing-with-seed-luck)).
+[+0.008, +0.062]). It beats all three untrained decoders tried, but not
+clearly the average of the three (+0.027 [−0.002, +0.053]). Averaging three
+fixed-id runs doesn't help either: only 2 of 20 such averages beat that
+untrained average ([Dealing with seed luck](#dealing-with-seed-luck)).
 
 Their training checkpoints are not included. How to retrain any run is in
 [`docs/REPRODUCING.md`](docs/REPRODUCING.md#the-five-extra-runs-and-seed-averaging).
@@ -230,21 +231,22 @@ Terms used below ([details](#how-fraud-is-measured)):
 | Test B | A small neural network scoring every test fraud |
 | AP | Average precision, 0 to 1, higher is better |
 | Seed-averaged AP | Each transaction's score averaged over 10 seeds (network heads in Test B, XGBoost models in Test A), then AP |
-| Untrained decoder | The same architecture with random weights: one initialisation (seed 0), so its own seed-to-seed variation is not measured |
-| Good run | Beats the untrained decoder on Test B with a 95% interval above zero (intervals cover which transactions are in the test set, not training randomness) |
+| Untrained decoder | The same architecture with random weights. The tables use initialisation seed 0; seeds 1 and 2 were added later ([`untrained-baseline.md`](docs/results/untrained-baseline.md)) |
+| Good run | Beats the seed-0 untrained decoder on Test B with a 95% interval above zero (intervals cover which transactions are in the test set, not training randomness). A robustly good run beats all three untrained initialisations |
 | Fixed-id, old-id | Trained after or before the token id fix ([Known issues](#known-issues)) |
 
 | Claim | Test | Key number | Verdict | Details |
 |---|---|---|---|---|
 | Embeddings beat the same network on raw tokens (the fair test) | B | All nine runs: +0.028 to +0.191 seed-averaged AP | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
 | Embeddings + a network beat raw features + XGBoost | B | All nine runs: +0.078 to +0.241 (changes the classifier too) | Shown | [Test B](#do-the-embeddings-help-with-fraud) |
-| Pretraining is what helps | B | 4 of 9 runs beat an untrained decoder | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
+| Pretraining is what helps | B | 3 of 9 runs beat all three untrained decoders (4 of 9 beat seed 0) | Only for some seeds | [Test B](#do-the-embeddings-help-with-fraud) |
 | A good seed can be spotted early or without labels | B | On the first six runs, no early score, geometry measure or probe separates good runs from poor | Not shown | [Seed luck](#dealing-with-seed-luck) |
-| Averaging three seeds is a safe bet | B | 18 of 20 sets of three fixed-id runs beat an untrained decoder; 19 of 20 score below the best fixed-id run | Safer than one seed, usually below the best | [Seed luck](#dealing-with-seed-luck) |
+| Averaging three trained seeds beats averaging untrained decoders | B | 2 of 20 sets of three fixed-id runs beat three untrained decoders averaged (0.253); 7 of 20 score below it | Not shown | [Seed luck](#dealing-with-seed-luck) |
 | Embeddings add to raw features in XGBoost | A | Raw + embeddings minus raw, notebook 05's settings: −0.034 and −0.046 for Mac runs 1 and 2 (the only ones on Test A), −0.020 for NVIDIA's | Not shown (lowers it) | [Test A](#test-a-xgboost-as-in-notebook-05) |
 
 **Bottom line:** pretrained embeddings help a neural-network head, but only
-some seeds beat an untrained decoder, and for the three models tested on Test A
+some seeds beat an untrained decoder, averaging untrained decoders is a strong
+baseline, and for the three models tested on Test A
 the embeddings don't help XGBoost.
 
 ### How fraud is measured
@@ -331,7 +333,10 @@ not count as worse.
   the tokens baseline (−0.018 [−0.031, −0.004]).
 - **But the decoder's structure does much of the work.** The untrained decoder
   alone scores 0.190, +0.055 [+0.035, +0.076] above the tokens baseline, and
-  only four runs beat it.
+  only four runs beat it. Two more random initialisations score 0.216 and
+  0.212; against all three, three runs are good: run 1, old-id seed 2 and fixed
+  seed 3. Fixed seed 2 is good against two of them
+  ([`untrained-baseline.md`](docs/results/untrained-baseline.md)).
 - **The seed matters more than the token-id fix.** Old-id and fixed-id runs
   overlap (per-seed means 0.148 to 0.287 and 0.154 to 0.250), so the fix's effect
   on fraud is not shown.
@@ -350,21 +355,24 @@ the embeddings ([`seed-diagnostics.md`](docs/results/seed-diagnostics.md)), nor
 linear probes for the transaction's fields and the card's recent behaviour
 ([`field-probe.md`](docs/results/field-probe.md)) separate them.
 
-The insurance is to **train three seeds and combine them**, either by
+The obvious insurance was to **train three seeds and combine them**, either by
 **joining** their embeddings into one input for a single head, or by
 **averaging** the fraud scores of a head per run. On the three original fixed-id
 runs, joining scored 0.236, +0.046 [+0.021, +0.072] over the untrained decoder
 and −0.007 [−0.024, +0.010] against seed 2; averaging scored 0.231
 ([`seed-ensemble.md`](docs/results/seed-ensemble.md)). Three more seeds then
 tested how often averaging works
-([`more-seeds.md`](docs/results/more-seeds.md)):
+([`more-seeds.md`](docs/results/more-seeds.md)), and two more untrained
+decoders gave a like-for-like baseline for averages
+([`untrained-baseline.md`](docs/results/untrained-baseline.md)):
 
 | Question | Answer |
 |---|---|
-| How many runs are good? | 4 of 9 (Wilson 95% interval 0.19 to 0.73); fixed ids alone, 2 of 6 (0.10 to 0.70) |
+| How many runs are good? | 4 of 9 against the seed-0 untrained decoder (Wilson 95% interval 0.19 to 0.73); 3 of 9 against all three untrained decoders; fixed ids alone, 2 of 6 against seed 0 |
 | How often do three seeds hold no good run? | Estimated 1 in 6 from all runs, 3 in 10 from fixed-id runs; 4 of the 20 actual sets of three fixed-id runs |
-| Does a 3-run average beat the untrained decoder? | In 18 of 20 sets. But a 3-run average combines 30 heads against the untrained decoder's 10, and 2 of the 4 sets made only of poor runs also beat it, so part of the gain may be ensemble size (an untrained baseline with 30 heads wasn't run) |
+| Does a 3-run average beat the untrained decoder? | 18 of 20 sets beat seed 0 alone, but that is mostly from combining decoders. Averaging three untrained decoders scores 0.253, +0.063 [+0.044, +0.084] over seed 0 (30 heads on one decoder add only +0.005). Against that, 2 of 20 trained sets are better, both containing seeds 2 and 3, and 7 are worse |
 | Does it match the best run? | Usually not: the sets average 0.244 (0.202 to 0.290) against seed 3's 0.281, and all six averaged score −0.028 [−0.048, −0.009] below it |
+| So is combining seeds worth it? | Not shown. Most of what averaging gains, averaging untrained decoders gains too; the gain from pretraining shows only in the good runs |
 
 Seed 3 was picked on test AP, which flatters it slightly. More detail, including the score at each training
 checkpoint, is in
@@ -465,6 +473,7 @@ times and prerequisites:
 | Test A and its follow-ups | About 4 hours | [Steps 1 to 3](docs/REPRODUCING.md#reproducing-the-results) |
 | Test B for the first six models, and combining them | About 1.75 hours | [Test B](docs/REPRODUCING.md#test-b-the-neural-network-head-test) |
 | The five extra runs, and seed averaging | About 1 hour (about 35 more to retrain them) | [The five runs](docs/REPRODUCING.md#the-five-extra-runs-and-seed-averaging) |
+| Two more untrained decoders and their average | About 1.5 hours | [`untrained-baseline.md`](docs/results/untrained-baseline.md#reproduce) |
 
 The commands write to a new `results-mine/` folder, to compare with the
 committed `docs/results/`.

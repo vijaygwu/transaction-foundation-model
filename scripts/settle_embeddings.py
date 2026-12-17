@@ -3,7 +3,7 @@
 Rows are those of scripts/eval_full.py: notebook 04's balanced 1M training rows,
 and for val/test every fraud plus 10% of legitimate rows weighted 10.
 
-  settle_embeddings.py random-init --out DIR             # untrained decoder, same architecture
+  settle_embeddings.py random-init --out DIR [--seed 0]  # untrained decoder, same architecture
   settle_embeddings.py embed --name N --model DIR [--old-vocab]
   settle_embeddings.py heads --names N [N ...] [--tokens] [--seeds 10] --out FILE.json
   settle_embeddings.py compare --out FILE.json           # bootstrap against raw XGBoost and tokens-from-scratch
@@ -35,13 +35,13 @@ def positions(split):
     return np.load(F.CACHE / "train_pos.npy") if split == "train" else np.load(F.OUT / f"{split}_pos.npy")
 
 
-def random_init(out):
+def random_init(out, seed=0):
     import torch
     from transformers import AutoConfig, AutoModelForCausalLM
-    torch.manual_seed(0)
+    torch.manual_seed(seed)
     cfg = AutoConfig.from_pretrained(F.ROOT / "models" / "decoder-mac-3k-fixed")
     AutoModelForCausalLM.from_config(cfg).save_pretrained(out)
-    log(f"wrote untrained model to {out}")
+    log(f"wrote untrained model (seed {seed}) to {out}")
 
 
 def embed(name, model_dir, old_vocab):
@@ -217,6 +217,7 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("random-init"); r.add_argument("--out", required=True, type=Path)
+    r.add_argument("--seed", type=int, default=0, help="initialisation seed (0 made the committed baseline)")
     e = sub.add_parser("embed")
     e.add_argument("--name", required=True); e.add_argument("--model", required=True, type=Path)
     e.add_argument("--old-vocab", action="store_true")
@@ -231,7 +232,7 @@ def main():
     q = sub.add_parser("pairs"); q.add_argument("--out", required=True, type=Path); q.add_argument("specs", nargs="+")
     a = ap.parse_args()
     if a.cmd == "random-init":
-        random_init(a.out)
+        random_init(a.out, a.seed)
     elif a.cmd == "embed":
         embed(a.name, a.model.resolve(), a.old_vocab)
     elif a.cmd == "heads":
