@@ -99,7 +99,7 @@ brew install uv git-lfs libomp      # libomp is required by XGBoost on macOS
 git lfs install
 git clone https://github.com/vijaygwu/transaction-foundation-model.git
 cd transaction-foundation-model
-git lfs pull                         # the five checkpoints (~520 MB); a no-op if clone fetched them
+git lfs pull                         # the six checkpoints (~640 MB); a no-op if clone fetched them
 uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python -r requirements-mac.txt
 .venv/bin/jupyter notebook           # or run headless with papermill, below
@@ -125,25 +125,26 @@ The `%pip install` lines in notebooks 01, 02 and 04 find the pinned packages
 already installed, so after setup the loop needs no network except notebook 01's
 first data download.
 
-Notebook 04 embeds with `models/decoder-mac-3k-fixed-seed2`, the best fixed-id
-run in this repo at fraud, unless `TFM_MODEL_DIR` names another model folder
+Notebook 04 embeds with `models/decoder-mac-3k-fixed-seed3`, the best fixed-id
+run at fraud, unless `TFM_MODEL_DIR` names another model folder
 (see [Trained models](#trained-models-in-this-repo)).
 
 **What success looks like:**
 
 - Notebook 03 prints `PASS: the model scores the next token higher than the
   current one`.
-- Notebook 05, with the default seed-2 embeddings, finishes with a results
+- Notebook 05, with the default seed-3 embeddings, finishes with a results
   summary of test AP for raw features, embeddings alone and the two combined.
-  Embeddings alone score far below raw features. One run on an M5 Pro gave
-  test AP 0.014 for embeddings alone, 0.059 for raw features and 0.157
-  combined (the committed notebook has its outputs stripped). Each is one
+  Embeddings alone score far below raw features. One run on an M5 Pro with
+  the earlier seed-2 default gave test AP 0.014 for embeddings alone, 0.059 for
+  raw features and 0.157 combined (the committed notebook has its outputs
+  stripped). Each is one
   XGBoost seed, so don't read the jump to 0.157 as a gain, and don't worry if
   yours differ a lot: raw features alone average 0.114 over ten seeds.
 
 Every score in the notebook is one XGBoost seed on a small test set (Test A)
 and jumps around between runs. Over ten seeds, adding run 1's, run 2's or NVIDIA's
-embeddings lowers the score; the seed-2 model wasn't tested this way. See
+embeddings lowers the score; seeds 2 and 3 weren't tested this way. See
 [What notebook 05's benchmark can't show](#what-notebook-05s-benchmark-cant-show).
 
 | # | Notebook | What it does | Time | Peak memory |
@@ -193,25 +194,26 @@ one model.
 
 ### Trained models in this repo
 
-You can skip training. `git lfs pull` downloads five checkpoints, four of them
+You can skip training. `git lfs pull` downloads six checkpoints, five of them
 trained on a Mac:
 
 | Folder | What it is | Token ids |
 |---|---|---|
-| `models/decoder-mac-3k-fixed-seed2/` | Run 2's config with training seed 2: the best fixed-id run in this repo at fraud, and notebook 04's default (116 MB) | Current |
+| `models/decoder-mac-3k-fixed-seed3/` | Run 2's config with training seed 3: the best fixed-id run at fraud, and notebook 04's default (116 MB) | Current |
+| `models/decoder-mac-3k-fixed-seed2/` | Run 2's config with training seed 2: the second-best fixed-id run (116 MB) | Current |
 | `models/decoder-mac-3k-fixed/`, `-seed1/` | Mac run 2 (the config's own seed, 42) and seed 1. Neither can be told apart from an untrained decoder at fraud (116 MB each) | Current |
 | `models/decoder-mac-3k/` | Mac run 1, kept so the results can be reproduced (116 MB) | Old; see [Known issues](#known-issues) |
 | `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (58 MB) | Old |
 
-Seed 2 was picked on test AP, so expect it to do a little worse on new data.
-In Test B, averaging the scores of the three fixed-id runs in this repo is the
-safer choice, at
-some cost: 0.231 against seed 2's 0.244 (−0.013 [−0.029, +0.003]).
+Seed 3 was picked on test AP, so expect it to do a little worse on new data.
+It scores higher than seed 2 (seed-averaged AP 0.281 against 0.244; +0.036
+[+0.008, +0.062]). In Test B, averaging three fixed-id runs is the safer choice
+when you can't pick the best one, at some cost: 18 of 20 such averages beat the
+untrained decoder, but 19 of 20 score below seed 3
+([Dealing with seed luck](#dealing-with-seed-luck)).
 
-Five runs in the results are not included, to keep the download small:
-fixed-id seeds 3, 4 and 5, and old-id seeds 1 and 2. Seed 3 scores higher than
-seed 2 (seed-averaged AP 0.281 against 0.244; +0.036 [+0.008, +0.062]). How to
-train them is in [`docs/REPRODUCING.md`](docs/REPRODUCING.md#the-five-runs-not-in-the-repo-and-seed-averaging).
+Four runs in the results are not included, to keep the download small:
+fixed-id seeds 4 and 5, and old-id seeds 1 and 2. How to train them is in [`docs/REPRODUCING.md`](docs/REPRODUCING.md#the-five-extra-runs-and-seed-averaging).
 
 All Mac models were trained only on IBM's synthetic TabFormer transactions.
 They are for learning and experiments, not for scoring real transactions.
@@ -302,7 +304,7 @@ goes by in commands and JSON are in [`REPRODUCING.md`](docs/REPRODUCING.md).
 |---|---|---|---|---|---|---|---|
 | Run 1 | Old | 42 | Yes | 0.287 | 0.326 | +0.136 [+0.108, +0.165] | Better |
 | Old-id seed 2 | Old | 2 | No | 0.262 | 0.294 | +0.102 [+0.077, +0.131] | Better |
-| Fixed seed 3 | Current | 3 | No | 0.250 | 0.281 | +0.089 [+0.061, +0.118] | Better |
+| Fixed seed 3 | Current | 3 | Yes | 0.250 | 0.281 | +0.089 [+0.061, +0.118] | Better |
 | Fixed seed 2 | Current | 2 | Yes | 0.219 | 0.244 | +0.053 [+0.029, +0.078] | Better |
 | Fixed seed 4 | Current | 4 | No | 0.186 | 0.211 | +0.021 [−0.004, +0.047] | Can't tell |
 | Fixed seed 1 | Current | 1 | Yes | 0.180 | 0.200 | +0.010 [−0.015, +0.034] | Can't tell |
@@ -335,8 +337,7 @@ not count as worse.
   run ([`training.md`](docs/results/training.md)).
 
 Runs were ranked on test AP; no validation-set ranking was made, so "seed 3 is
-the best fixed-id run" and "seed 2 is the best in this repo" are test-set
-choices.
+the best fixed-id run" is a test-set choice.
 
 ### Dealing with seed luck
 
@@ -461,7 +462,7 @@ times and prerequisites:
 |---|---|---|
 | Test A and its follow-ups | About 4 hours | [Steps 1 to 3](docs/REPRODUCING.md#reproducing-the-results) |
 | Test B for the models in this repo, and combining them | About 1.75 hours | [Test B](docs/REPRODUCING.md#test-b-the-neural-network-head-test) |
-| The five runs not in the repo, and seed averaging | About 35 hours of training, then 1 hour | [The five runs](docs/REPRODUCING.md#the-five-runs-not-in-the-repo-and-seed-averaging) |
+| The five extra runs, and seed averaging | About 35 hours of training, then 1 hour | [The five runs](docs/REPRODUCING.md#the-five-extra-runs-and-seed-averaging) |
 
 The commands write to a new `results-mine/` folder, to compare with the
 committed `docs/results/`.
@@ -516,7 +517,7 @@ NVIDIA's diagram of the original pipeline:
 | `scripts/seed_diagnostics.py`, `scripts/field_probe.py` | The label-free checks for telling good seeds from poor ones |
 | `scripts/more_seeds_report.py` | The good-run rate over all runs, and averages over sets of fixed-id runs |
 | `scripts/draw_pipeline.py`, `scripts/plot_results.py` | Redraw the README's pipeline diagram and results chart, in light and dark versions |
-| `models/` | The four Mac-trained models and NVIDIA's shipped checkpoint (Git LFS) |
+| `models/` | The five Mac-trained models and NVIDIA's shipped checkpoint (Git LFS) |
 | `tests/test_vocab.py` | Checks that no two tokens share an id |
 | `configs/pretrain_financial_decoder.yaml` | Model and training settings |
 | `docs/REPRODUCING.md` | Every command for rerunning the evaluations |

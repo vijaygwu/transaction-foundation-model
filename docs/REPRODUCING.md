@@ -7,7 +7,7 @@ commands run from the repo root.
 |---|---|---|---|
 | Test A and its follow-ups | Steps 1 to 3, just below | About 4 hours | `results-mine/embedding-robustness.json`, `results-mine/history-embeddings.json`, `results-mine/full-split-evaluation.json` |
 | Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | About 1.75 hours, with its prerequisites and the combining block | `results-mine/settle-embedding-result.json`, `results-mine/seed-ensemble.json` |
-| The other five runs and seed averaging | [The five runs not in the repo](#the-five-runs-not-in-the-repo-and-seed-averaging) | About 35 hours of training, then 1 hour | `results-mine/more-seeds.json` |
+| The other five runs and seed averaging | [The five extra runs](#the-five-extra-runs-and-seed-averaging) | About 35 hours of training, then 1 hour | `results-mine/more-seeds.json` |
 
 Runs go by these names in commands and JSON files:
 
@@ -127,7 +127,7 @@ $PY $S pairs --out $E fix3_cat-random fix3_cat-run2_seed2 fix3_cat-run2_seed1 fi
   fixpoor_avg-random fix3_cat-fix3_avg
 ```
 
-## The five runs not in the repo, and seed averaging
+## The five extra runs, and seed averaging
 
 The other five Test B rows, and the seed-averaging numbers (4 of 9 good, 18 of
 20 sets, 0.244), need five more models, about 35 hours of training:
