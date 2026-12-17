@@ -8,6 +8,7 @@ commands run from the repo root.
 | Test A and its follow-ups | Steps 1 to 3, just below | About 4 hours | `results-mine/embedding-robustness.json`, `results-mine/history-embeddings.json`, `results-mine/full-split-evaluation.json` |
 | Test B for the first six models | [Test B](#test-b-the-neural-network-head-test) | About 1.75 hours, with its prerequisites and the combining block | `results-mine/settle-embedding-result.json`, `results-mine/seed-ensemble.json` |
 | The other five runs and seed averaging | [The five extra runs](#the-five-extra-runs-and-seed-averaging) | About 1 hour with the committed models; about 35 more hours to retrain them | `results-mine/more-seeds.json` |
+| Two more untrained decoders and their average | [`untrained-baseline.md`](results/untrained-baseline.md#reproduce), after the block above | About 1.5 hours | `results-mine/untrained-baseline.json` |
 
 Runs go by these names in commands and JSON files:
 
