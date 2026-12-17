@@ -4,3 +4,7 @@ models/decoder-mac-3k-fixed/*.safetensors filter=lfs diff=lfs merge=lfs -text
 models/decoder-mac-3k-fixed-seed1/*.safetensors filter=lfs diff=lfs merge=lfs -text
 models/decoder-mac-3k-fixed-seed2/*.safetensors filter=lfs diff=lfs merge=lfs -text
 models/decoder-mac-3k-fixed-seed3/*.safetensors filter=lfs diff=lfs merge=lfs -text
+models/decoder-mac-3k-seed1/*.safetensors filter=lfs diff=lfs merge=lfs -text
+models/decoder-mac-3k-seed2/*.safetensors filter=lfs diff=lfs merge=lfs -text
+models/decoder-mac-3k-fixed-seed4/*.safetensors filter=lfs diff=lfs merge=lfs -text
+models/decoder-mac-3k-fixed-seed5/*.safetensors filter=lfs diff=lfs merge=lfs -text

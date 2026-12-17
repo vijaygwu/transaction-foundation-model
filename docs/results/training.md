@@ -18,14 +18,14 @@ of each run's training log (`logs/train_mac_3k*.log`, not tracked).
 | Run | Token ids | Seed | Model folder | Validation loss | Next-token accuracy | Copy rate |
 |---|---|---|---|---|---|---|
 | Run 1 | Old | 42 | `models/decoder-mac-3k` | 0.4837 | 0.851 | 0.216 |
-| Old-id seed 1 | Old | 1 | not published | 0.4922 | 0.848 | 0.216 |
-| Old-id seed 2 | Old | 2 | not published | 0.4937 | 0.847 | 0.216 |
+| Old-id seed 1 | Old | 1 | `models/decoder-mac-3k-seed1` | 0.4922 | 0.848 | 0.216 |
+| Old-id seed 2 | Old | 2 | `models/decoder-mac-3k-seed2` | 0.4937 | 0.847 | 0.216 |
 | Run 2 | Current | 42 | `models/decoder-mac-3k-fixed` | 0.4803 | 0.854 | 0.215 |
 | Fixed seed 1 | Current | 1 | `models/decoder-mac-3k-fixed-seed1` | 0.4798 | 0.851 | 0.215 |
 | Fixed seed 2 | Current | 2 | `models/decoder-mac-3k-fixed-seed2` | 0.4864 | 0.848 | 0.215 |
 | Fixed seed 3 | Current | 3 | `models/decoder-mac-3k-fixed-seed3` | 0.4938 | 0.847 | 0.215 |
-| Fixed seed 4 | Current | 4 | not published | 0.4900 | 0.848 | 0.215 |
-| Fixed seed 5 | Current | 5 | not published | 0.4816 | 0.850 | 0.215 |
+| Fixed seed 4 | Current | 4 | `models/decoder-mac-3k-fixed-seed4` | 0.4900 | 0.848 | 0.215 |
+| Fixed seed 5 | Current | 5 | `models/decoder-mac-3k-fixed-seed5` | 0.4816 | 0.850 | 0.215 |
 
 NVIDIA's shipped checkpoint (`models/decoder-foundation-model`) scores 0.008
 next-token accuracy and copies the current token at every position; see the

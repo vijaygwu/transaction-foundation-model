@@ -3,7 +3,7 @@
 Plan: [docs/plans/more-seeds.md](../plans/more-seeds.md). Fixed-id seeds 3, 4
 and 5 were trained with run 2's config for 3,000 steps each, then scored on
 Test B exactly as in [settle-embedding-result.md](settle-embedding-result.md).
-Seed 3 is in the repo as `models/decoder-mac-3k-fixed-seed3` and is notebook 04's default; seeds 4 and 5 are kept locally.
+Seed 3 is in the repo as `models/decoder-mac-3k-fixed-seed3` and is notebook 04's default; seeds 4 and 5 are in the repo too.
 
 **Result:**
 

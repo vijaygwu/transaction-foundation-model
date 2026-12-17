@@ -6,8 +6,8 @@ commands run from the repo root.
 | Goal | Steps | Time | Output |
 |---|---|---|---|
 | Test A and its follow-ups | Steps 1 to 3, just below | About 4 hours | `results-mine/embedding-robustness.json`, `results-mine/history-embeddings.json`, `results-mine/full-split-evaluation.json` |
-| Test B for the models in the repo | [Test B](#test-b-the-neural-network-head-test) | About 1.75 hours, with its prerequisites and the combining block | `results-mine/settle-embedding-result.json`, `results-mine/seed-ensemble.json` |
-| The other five runs and seed averaging | [The five extra runs](#the-five-extra-runs-and-seed-averaging) | About 35 hours of training, then 1 hour | `results-mine/more-seeds.json` |
+| Test B for the first six models | [Test B](#test-b-the-neural-network-head-test) | About 1.75 hours, with its prerequisites and the combining block | `results-mine/settle-embedding-result.json`, `results-mine/seed-ensemble.json` |
+| The other five runs and seed averaging | [The five extra runs](#the-five-extra-runs-and-seed-averaging) | About 1 hour with the committed models; about 35 more hours to retrain them | `results-mine/more-seeds.json` |
 
 Runs go by these names in commands and JSON files:
 
@@ -92,7 +92,8 @@ Most findings rest on Test B. You don't need step 2's history embeddings or
 
 Then the block below takes about 1 to 1.3 hours: six embeddings at 5 to 9
 minutes each, then about 25 minutes for the heads and comparisons. It
-reproduces the rows marked "In this repo" in the
+reproduces the rows for run 1, run 2, fixed seeds 1 and 2, the shipped model
+and the untrained decoder in the
 [Test B table](../README.md#do-the-embeddings-help-with-fraud), with their comparisons
 against the untrained decoder, raw features and tokens with no decoder:
 
@@ -130,7 +131,9 @@ $PY $S pairs --out $E fix3_cat-random fix3_cat-run2_seed2 fix3_cat-run2_seed1 fi
 ## The five extra runs, and seed averaging
 
 The other five Test B rows, and the seed-averaging numbers (4 of 9 good, 18 of
-20 sets, 0.244), need five more models, about 35 hours of training:
+20 sets, 0.244), need five more models. All five are in the repo (`git lfs
+pull`), so you can skip to the block below. To retrain them instead, about 35
+hours:
 
 - **Old-id seeds 1 and 2:** run `mkdir -p logs` first (the plan writes its
   logs there, and the folder isn't tracked). Then train from a worktree at
