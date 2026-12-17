@@ -31,7 +31,7 @@ Config fields used:
                                    when local < global), max_steps,
                                    val_every_steps, ckpt_every_steps
   rng.seed                      -> seed
-  checkpoint.checkpoint_dir     -> intermediate HF checkpoints (step_N/)
+  checkpoint.checkpoint_dir     -> intermediate HF checkpoints (epoch_0_step_N/)
 
 Objective: next-token prediction. Logits at position i are scored against
 token i+1 (the shift is done explicitly in ``causal_lm_loss``). At the end of
