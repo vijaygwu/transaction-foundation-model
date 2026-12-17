@@ -99,7 +99,7 @@ brew install uv git-lfs libomp      # libomp is required by XGBoost on macOS
 git lfs install
 git clone https://github.com/vijaygwu/transaction-foundation-model.git
 cd transaction-foundation-model
-git lfs pull                         # the six checkpoints (~640 MB); a no-op if clone fetched them
+git lfs pull                         # the ten checkpoints (~1.1 GB); a no-op if clone fetched them
 uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python -r requirements-mac.txt
 .venv/bin/jupyter notebook           # or run headless with papermill, below
@@ -194,15 +194,17 @@ one model.
 
 ### Trained models in this repo
 
-You can skip training. `git lfs pull` downloads six checkpoints, five of them
-trained on a Mac:
+You can skip training. `git lfs pull` downloads ten checkpoints (about 1.1 GB):
+all nine Mac runs in the results, and NVIDIA's shipped one.
 
 | Folder | What it is | Token ids |
 |---|---|---|
 | `models/decoder-mac-3k-fixed-seed3/` | Run 2's config with training seed 3: the best fixed-id run at fraud, and notebook 04's default (116 MB) | Current |
 | `models/decoder-mac-3k-fixed-seed2/` | Run 2's config with training seed 2: the second-best fixed-id run (116 MB) | Current |
 | `models/decoder-mac-3k-fixed/`, `-seed1/` | Mac run 2 (the config's own seed, 42) and seed 1. Neither can be told apart from an untrained decoder at fraud (116 MB each) | Current |
-| `models/decoder-mac-3k/` | Mac run 1, kept so the results can be reproduced (116 MB) | Old; see [Known issues](#known-issues) |
+| `models/decoder-mac-3k-fixed-seed4/`, `-seed5/` | Fixed seeds 4 and 5; neither can be told apart from an untrained decoder at fraud (116 MB each) | Current |
+| `models/decoder-mac-3k/` | Mac run 1, the best run overall at fraud (116 MB) | Old; see [Known issues](#known-issues) |
+| `models/decoder-mac-3k-seed1/`, `-seed2/` | Run 1's config with seeds 1 and 2, trained before the token-id fix (116 MB each) | Old |
 | `models/decoder-foundation-model/` | NVIDIA's shipped checkpoint, which copies its input (58 MB) | Old |
 
 Seed 3 was picked on test AP, so expect it to do a little worse on new data.
@@ -212,8 +214,8 @@ when you can't pick the best one, at some cost: 18 of 20 such averages beat the
 untrained decoder, but 19 of 20 score below seed 3
 ([Dealing with seed luck](#dealing-with-seed-luck)).
 
-Four runs in the results are not included, to keep the download small:
-fixed-id seeds 4 and 5, and old-id seeds 1 and 2. How to train them is in [`docs/REPRODUCING.md`](docs/REPRODUCING.md#the-five-extra-runs-and-seed-averaging).
+Their training checkpoints are not included. How to retrain any run is in
+[`docs/REPRODUCING.md`](docs/REPRODUCING.md#the-five-extra-runs-and-seed-averaging).
 
 All Mac models were trained only on IBM's synthetic TabFormer transactions.
 They are for learning and experiments, not for scoring real transactions.
@@ -300,21 +302,21 @@ calls every run that isn't better "poor". Fixed seeds 3 to 5 were added
 later ([`more-seeds.md`](docs/results/more-seeds.md)). The names each row
 goes by in commands and JSON are in [`REPRODUCING.md`](docs/REPRODUCING.md).
 
-| Run | Token ids | Seed | In this repo | Per-seed mean AP | Seed-averaged AP | Minus untrained | Verdict |
-|---|---|---|---|---|---|---|---|
-| Run 1 | Old | 42 | Yes | 0.287 | 0.326 | +0.136 [+0.108, +0.165] | Better |
-| Old-id seed 2 | Old | 2 | No | 0.262 | 0.294 | +0.102 [+0.077, +0.131] | Better |
-| Fixed seed 3 | Current | 3 | Yes | 0.250 | 0.281 | +0.089 [+0.061, +0.118] | Better |
-| Fixed seed 2 | Current | 2 | Yes | 0.219 | 0.244 | +0.053 [+0.029, +0.078] | Better |
-| Fixed seed 4 | Current | 4 | No | 0.186 | 0.211 | +0.021 [−0.004, +0.047] | Can't tell |
-| Fixed seed 1 | Current | 1 | Yes | 0.180 | 0.200 | +0.010 [−0.015, +0.034] | Can't tell |
-| Run 2 | Current | 42 | Yes | 0.157 | 0.172 | −0.020 [−0.043, +0.004] | Can't tell |
-| Fixed seed 5 | Current | 5 | No | 0.154 | 0.172 | −0.020 [−0.042, +0.003] | Can't tell |
-| Old-id seed 1 | Old | 1 | No | 0.148 | 0.164 | −0.028 [−0.051, −0.005] | Worse, narrowly¹ |
-| *Untrained decoder* | — | 0 | No (`random-init` makes it) | 0.171 | 0.190 | — | Baseline |
-| *Tokens, no decoder* | — | — | — | 0.116 | 0.136 | −0.055 [−0.076, −0.035] | Baseline |
-| *Shipped (NVIDIA)* | Old | — | Yes | 0.105 | 0.118 | −0.073 [−0.097, −0.048] | Worse |
-| *Raw features, XGBoost* | — | — | — | — | 0.086 (5-seed ensemble) | Not computed | Baseline |
+| Run | Token ids | Seed | Per-seed mean AP | Seed-averaged AP | Minus untrained | Verdict |
+|---|---|---|---|---|---|---|
+| Run 1 | Old | 42 | 0.287 | 0.326 | +0.136 [+0.108, +0.165] | Better |
+| Old-id seed 2 | Old | 2 | 0.262 | 0.294 | +0.102 [+0.077, +0.131] | Better |
+| Fixed seed 3 | Current | 3 | 0.250 | 0.281 | +0.089 [+0.061, +0.118] | Better |
+| Fixed seed 2 | Current | 2 | 0.219 | 0.244 | +0.053 [+0.029, +0.078] | Better |
+| Fixed seed 4 | Current | 4 | 0.186 | 0.211 | +0.021 [−0.004, +0.047] | Can't tell |
+| Fixed seed 1 | Current | 1 | 0.180 | 0.200 | +0.010 [−0.015, +0.034] | Can't tell |
+| Run 2 | Current | 42 | 0.157 | 0.172 | −0.020 [−0.043, +0.004] | Can't tell |
+| Fixed seed 5 | Current | 5 | 0.154 | 0.172 | −0.020 [−0.042, +0.003] | Can't tell |
+| Old-id seed 1 | Old | 1 | 0.148 | 0.164 | −0.028 [−0.051, −0.005] | Worse, narrowly¹ |
+| *Untrained decoder* | — | 0 | 0.171 | 0.190 | — | Baseline |
+| *Tokens, no decoder* | — | — | 0.116 | 0.136 | −0.055 [−0.076, −0.035] | Baseline |
+| *Shipped (NVIDIA)* | Old | — | 0.105 | 0.118 | −0.073 [−0.097, −0.048] | Worse |
+| *Raw features, XGBoost* | — | — | — | 0.086 (5-seed ensemble) | Not computed | Baseline |
 
 ¹ 98.9% of bootstrap resamples fall below zero (`p_le_0` in the JSON), a
 one-sided p of about 0.011. With the 51 comparisons in
@@ -461,8 +463,8 @@ times and prerequisites:
 | Goal | Time | Section |
 |---|---|---|
 | Test A and its follow-ups | About 4 hours | [Steps 1 to 3](docs/REPRODUCING.md#reproducing-the-results) |
-| Test B for the models in this repo, and combining them | About 1.75 hours | [Test B](docs/REPRODUCING.md#test-b-the-neural-network-head-test) |
-| The five extra runs, and seed averaging | About 35 hours of training, then 1 hour | [The five runs](docs/REPRODUCING.md#the-five-extra-runs-and-seed-averaging) |
+| Test B for the first six models, and combining them | About 1.75 hours | [Test B](docs/REPRODUCING.md#test-b-the-neural-network-head-test) |
+| The five extra runs, and seed averaging | About 1 hour (about 35 more to retrain them) | [The five runs](docs/REPRODUCING.md#the-five-extra-runs-and-seed-averaging) |
 
 The commands write to a new `results-mine/` folder, to compare with the
 committed `docs/results/`.
@@ -517,7 +519,7 @@ NVIDIA's diagram of the original pipeline:
 | `scripts/seed_diagnostics.py`, `scripts/field_probe.py` | The label-free checks for telling good seeds from poor ones |
 | `scripts/more_seeds_report.py` | The good-run rate over all runs, and averages over sets of fixed-id runs |
 | `scripts/draw_pipeline.py`, `scripts/plot_results.py` | Redraw the README's pipeline diagram and results chart, in light and dark versions |
-| `models/` | The five Mac-trained models and NVIDIA's shipped checkpoint (Git LFS) |
+| `models/` | The nine Mac-trained models and NVIDIA's shipped checkpoint (Git LFS) |
 | `tests/test_vocab.py` | Checks that no two tokens share an id |
 | `configs/pretrain_financial_decoder.yaml` | Model and training settings |
 | `docs/REPRODUCING.md` | Every command for rerunning the evaluations |

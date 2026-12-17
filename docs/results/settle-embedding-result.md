@@ -181,8 +181,8 @@ fixed seed 1 minus old seed 1 +0.037 [+0.017, +0.057].
 - Each embedding sees one transaction, not the card's history.
 - The untrained decoder is one random initialisation (seed 0).
 - Three runs per arm: only large effects are detectable.
-- The two new old-id models (`models/decoder-mac-3k-seed1`, `-seed2`) are kept
-  locally, not published.
+- The two new old-id models are in the repo as `models/decoder-mac-3k-seed1`
+  and `-seed2` (added later); their training checkpoints are not.
 - The checkpoint curve uses 5 head seeds; the Stage 1 table uses 10.
 
 ## Reproduce
